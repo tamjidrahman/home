@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { invokeCommand, type Command } from "@/lib/api"
 import { MediaPlayerControllerCard } from "./MediaPlayerControllerCard"
+import { ThermostatCard } from "./ThermostatCard"
 
 export function EntityTab({
   type,
@@ -32,6 +33,15 @@ export function EntityTab({
     return (
       <div className="max-w-xl mx-auto">
         <MediaPlayerControllerCard state={data} refresh={refresh} />
+      </div>
+    )
+  }
+  if (type === "thermostat" && !showRaw) {
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {Object.entries(data).map(([name, state]) => (
+          <ThermostatCard key={name} name={name} state={state} refresh={refresh} />
+        ))}
       </div>
     )
   }
