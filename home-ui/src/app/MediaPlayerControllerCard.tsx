@@ -1,13 +1,14 @@
 "use client"
 
+import { useState } from "react"
 import {
-  Volume2, VolumeX,
-  Play, Pause, SkipForward, SkipBack, StopCircle
+  Play, Pause, SkipBack, SkipForward,
+  Volume2, VolumeX, Disc3,
 } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Slider } from "@/components/ui/slider"
-import { Button } from "@/components/ui/button"
 import { invokeCommand } from "@/lib/api"
+import { areaLabel } from "@/lib/format"
 
 type SpeakerState = {
   is_muted: boolean
@@ -17,108 +18,128 @@ type SpeakerState = {
   media_artist?: string
   media_album_name?: string
   media_playlist?: string
+  status?: string
 }
 
 export function MediaPlayerControllerCard({
   state,
   refresh,
+  areas,
 }: {
   state: Record<string, SpeakerState>
   refresh: () => void
+  areas?: Record<string, string>
 }) {
-  const handleMuteToggle = (name: string, checked: boolean) => {
-    invokeCommand("speaker", checked ? "volume_mute" : "volume_unmute", [name]).finally(refresh)
-  }
-
-  const handleVolumeChange = (name: string, value: number[]) => {
-    const volume = value[0]
-    invokeCommand("speaker", "volume_set", [name], { volume }).finally(refresh)
-  }
-
-  const handleTransport = (command: string) => {
-    invokeCommand("speaker", command).finally(refresh)
-  }
-
-  const representative = Object.values(state).find(s => s.image_url || s.media_title)
+  const rooms = Object.entries(state)
+  const rep = Object.values(state).find((s) => s.image_url || s.media_title) || {}
   const {
-    image_url,
-    media_title,
-    media_artist,
-    media_album_name,
-    media_playlist
-  } = representative || {}
+    image_url, media_title, media_artist, media_album_name, media_playlist,
+  } = rep as SpeakerState
+
+  const [vol, setVol] = useState<Record<string, number>>({})
+  const [playing, setPlaying] = useState(
+    () => String((rep as SpeakerState).status ?? "playing").toLowerCase() !== "paused"
+  )
+
+  const transport = (command: string) => invokeCommand("speaker", command).finally(refresh)
+  const togglePlay = () => {
+    const next = playing ? "pause" : "play"
+    setPlaying(!playing)
+    transport(next)
+  }
+  const handleMute = (name: string, muted: boolean) =>
+    invokeCommand("speaker", muted ? "volume_mute" : "volume_unmute", [name]).finally(refresh)
+  const handleVolume = (name: string, value: number[]) =>
+    invokeCommand("speaker", "volume_set", [name], { volume: value[0] }).finally(refresh)
 
   return (
-    <Card className="flex flex-col justify-between p-4">
-      <CardContent className="flex flex-col gap-6 items-center">
-        {image_url && (
-          <img
-            src={image_url}
-            alt="Now playing"
-            className="w-32 h-32 rounded-full object-cover shadow-md"
-          />
-        )}
-
-        {(media_title || media_artist) && (
-          <div className="text-center text-sm space-y-0.5">
-            <div className="font-medium text-foreground">{media_title}</div>
-            {media_artist && <div className="text-muted-foreground">{media_artist}</div>}
-            {(media_album_name || media_playlist) && (
-              <div className="text-muted-foreground text-xs italic">
-                {media_album_name ?? media_playlist}
-              </div>
+    <Card className="p-5 w-full">
+      <CardContent className="flex flex-col gap-5 p-0">
+        {/* Now playing */}
+        <div className="flex gap-4 items-center">
+          <div className="w-[104px] h-[104px] rounded-xl bg-muted grid place-items-center overflow-hidden shrink-0 shadow-sm">
+            {image_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={image_url} alt="" className="w-full h-full object-cover" />
+            ) : (
+              <Disc3 className="w-9 h-9 text-muted-foreground" />
             )}
           </div>
-        )}
-
-        <div className="flex items-center justify-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => handleTransport("previous")}>
-            <SkipBack className="w-5 h-5" />
-          </Button>
-          <Button variant="ghost" size="icon" onClick={() => handleTransport("play")}>
-            <Play className="w-5 h-5" />
-          </Button>
-          <Button variant="ghost" size="icon" onClick={() => handleTransport("pause")}>
-            <Pause className="w-5 h-5" />
-          </Button>
-          <Button variant="ghost" size="icon" onClick={() => handleTransport("stop")}>
-            <StopCircle className="w-5 h-5" />
-          </Button>
-          <Button variant="ghost" size="icon" onClick={() => handleTransport("next")}>
-            <SkipForward className="w-5 h-5" />
-          </Button>
+          <div className="flex-1 min-w-0 flex flex-col gap-4">
+            <div className="min-w-0">
+              <div className="text-base font-semibold tracking-tight truncate">
+                {media_title || "Nothing playing"}
+              </div>
+              {media_artist && (
+                <div className="text-sm text-muted-foreground truncate">{media_artist}</div>
+              )}
+              {(media_album_name || media_playlist) && (
+                <div className="text-xs text-muted-foreground italic truncate">
+                  {media_album_name ?? media_playlist}
+                </div>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => transport("previous")}
+                className="w-10 h-10 rounded-full grid place-items-center hover:bg-muted transition-colors cursor-pointer"
+              >
+                <SkipBack className="w-5 h-5 fill-current" />
+              </button>
+              <button
+                onClick={togglePlay}
+                className="w-12 h-12 rounded-full grid place-items-center bg-primary text-primary-foreground hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                {playing ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current" />}
+              </button>
+              <button
+                onClick={() => transport("next")}
+                className="w-10 h-10 rounded-full grid place-items-center hover:bg-muted transition-colors cursor-pointer"
+              >
+                <SkipForward className="w-5 h-5 fill-current" />
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div className="w-full space-y-4">
-          {Object.entries(state).map(([room, data]) => (
-            <div key={room} className="flex flex-col gap-2">
-              <div className="flex items-center justify-between text-sm font-medium capitalize">
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleMuteToggle(room, !data.is_muted)}
-                    className="h-6 w-6 p-0"
+        {/* Speakers */}
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {rooms.length} speakers
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+            {rooms.map(([room, data]) => (
+              <div key={room} className="min-w-0">
+                <div className="flex items-center justify-between mb-1.5">
+                  <button
+                    onClick={() => handleMute(room, !data.is_muted)}
+                    className="inline-flex items-center gap-2 text-sm font-medium cursor-pointer"
                   >
                     {data.is_muted ? (
-                      <VolumeX className="h-4 w-4 text-muted-foreground" />
+                      <VolumeX className="w-4 h-4 text-muted-foreground" />
                     ) : (
-                      <Volume2 className="h-4 w-4 text-green-500" />
+                      <Volume2 className="w-4 h-4 text-accent-active" />
                     )}
-                  </Button>
-                  <span>{room.replaceAll("_", " ")}</span>
+                    <span>{areaLabel(areas, room)}</span>
+                  </button>
+                  <span className="text-xs text-muted-foreground">
+                    {data.is_muted ? "muted" : `${data.volume}%`}
+                  </span>
                 </div>
-                <span className="w-10 text-right text-muted-foreground">{data.volume}%</span>
+                <Slider
+                  value={[data.is_muted ? 0 : (vol[room] ?? data.volume)]}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onValueChange={(v) => setVol((p) => ({ ...p, [room]: v[0] }))}
+                  onValueCommit={(v) => handleVolume(room, v)}
+                />
               </div>
-              <Slider
-                value={[data.volume]}
-                min={0}
-                max={100}
-                step={1}
-                onValueChange={value => handleVolumeChange(room, value)}
-              />
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </CardContent>
     </Card>

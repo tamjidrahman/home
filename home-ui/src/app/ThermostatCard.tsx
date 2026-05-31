@@ -5,6 +5,10 @@ import { Thermometer } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Slider } from "@/components/ui/slider"
 import { invokeCommand } from "@/lib/api"
+import { cap } from "@/lib/format"
+
+const MIN_TEMP = 60
+const MAX_TEMP = 85
 
 type ThermostatState = {
   temperature?: number
@@ -12,26 +16,21 @@ type ThermostatState = {
   mode?: string
 }
 
-const MIN_TEMP = 50
-const MAX_TEMP = 90
-
 export function ThermostatCard({
   name,
   state,
   refresh,
+  label,
 }: {
   name: string
   state: ThermostatState
   refresh: () => void
+  label?: string
 }) {
   const [pending, setPending] = useState<number | null>(null)
 
-  // Drop pending value once the server reflects it (or any time the
-  // upstream target changes from elsewhere).
   useEffect(() => {
-    if (pending != null && state.target_temperature === pending) {
-      setPending(null)
-    }
+    if (pending != null && state.target_temperature === pending) setPending(null)
   }, [state.target_temperature, pending])
 
   const displayed = pending ?? state.target_temperature ?? MIN_TEMP
@@ -43,32 +42,34 @@ export function ThermostatCard({
   }
 
   return (
-    <Card className="p-4">
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex items-center justify-between">
+    <Card className="p-5">
+      <CardContent className="flex flex-col gap-4 p-0">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2">
-            <Thermometer className="w-5 h-5 text-orange-500" />
-            <span className="font-medium capitalize">{name.replaceAll("_", " ")}</span>
+            <Thermometer className="w-5 h-5 text-muted-foreground" />
+            <span className="font-medium">{label ?? cap(name)}</span>
           </div>
           {state.mode && (
-            <span className="text-xs uppercase tracking-wide text-muted-foreground">
+            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {state.mode}
             </span>
           )}
         </div>
 
-        <div className="flex items-baseline justify-between">
+        <div className="flex items-end justify-between">
           <div>
-            <div className="text-3xl font-semibold">
-              {state.temperature ?? "–"}°
+            <div className="text-4xl font-semibold leading-none tracking-tight">
+              {state.temperature ?? "–"}
+              <span className="text-xl text-muted-foreground">°F</span>
             </div>
-            <div className="text-xs text-muted-foreground">current</div>
+            <div className="text-xs text-muted-foreground mt-1.5">current</div>
           </div>
           <div className="text-right">
-            <div className="text-3xl font-semibold text-primary">
-              {displayed}°
+            <div className="text-4xl font-semibold leading-none tracking-tight text-accent-active">
+              {displayed}
+              <span className="text-xl text-muted-foreground">°</span>
             </div>
-            <div className="text-xs text-muted-foreground">target</div>
+            <div className="text-xs text-muted-foreground mt-1.5">target</div>
           </div>
         </div>
 
@@ -77,8 +78,9 @@ export function ThermostatCard({
           min={MIN_TEMP}
           max={MAX_TEMP}
           step={1}
-          onValueChange={value => setPending(value[0])}
+          onValueChange={(v) => setPending(v[0])}
           onValueCommit={commit}
+          className="py-1"
         />
       </CardContent>
     </Card>

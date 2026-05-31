@@ -62,3 +62,18 @@ export async function fetchDeviceCommands(type: string): Promise<Command[]> {
   if (!res.ok) return []
   return res.json()
 }
+
+/**
+ * Area / room metadata, keyed by device name -> room label.
+ * Returns {} if the endpoint is unavailable so callers can fall back to the
+ * humanized device name. Adjust the path/shape to match the backend if needed.
+ */
+export async function fetchAreas(): Promise<Record<string, string>> {
+  try {
+    const res = await fetch(`${API_URL}/areas`, { headers: authHeaders() })
+    if (!res.ok) return {}
+    return await res.json()
+  } catch {
+    return {}
+  }
+}

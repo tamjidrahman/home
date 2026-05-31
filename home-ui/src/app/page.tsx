@@ -1,88 +1,226 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { Switch } from "@/components/ui/switch"
-import { EntityTab } from "./EntityTab"
+import { Sun, Moon } from "lucide-react"
+import {
+  fetchDeviceStatus, fetchDeviceCommands, fetchAreas, invokeCommand, type Command,
+} from "@/lib/api"
+import { computeAlerts, type Alert } from "@/lib/alerts"
+import { SuiteSwitcher } from "./SuiteSwitcher"
+import { AlertsBell, AlertBanners } from "./Alerts"
+import { ThermostatCard } from "./ThermostatCard"
+import { LightTile } from "./LightTile"
+import { MediaPlayerControllerCard } from "./MediaPlayerControllerCard"
+import { OtherDeviceCard } from "./OtherDeviceCard"
 import { TokenSettings } from "./TokenSettings"
-import { fetchDeviceStatus, fetchDeviceCommands, type Command } from "@/lib/api"
+import { cn } from "@/lib/utils"
 
-const entityTypes = ["light", "speaker", "thermostat", "vacuum", "door"]
+const ENTITY_TYPES = ["light", "speaker", "thermostat", "vacuum", "door"]
+
+const TABS = [
+  { id: "lights", label: "Lights", types: ["light"] },
+  { id: "thermostat", label: "Thermostat", types: ["thermostat"] },
+  { id: "media", label: "Media", types: ["speaker"] },
+  { id: "other", label: "Other", types: ["vacuum", "door"] },
+]
+
+type ThemePref = "light" | "dark" | "system"
 
 export default function HomePage() {
   const [data, setData] = useState<Record<string, Record<string, any>>>({})
   const [commands, setCommands] = useState<Record<string, Command[]>>({})
-  const [showRaw, setShowRaw] = useState(false)
-  const [activeTab, setActiveTab] = useState("light")
+  const [areas, setAreas] = useState<Record<string, string>>({})
+  const [activeTab, setActiveTab] = useState("lights")
+  const [dismissed, setDismissed] = useState<string[]>([])
+
+  // ---- theme (system + manual toggle, persisted) ----
+  const [theme, setTheme] = useState<ThemePref>("system")
+  const [sysDark, setSysDark] = useState(false)
 
   useEffect(() => {
-    fetchAll()
+    const saved = localStorage.getItem("ha_theme") as ThemePref | null
+    if (saved) setTheme(saved)
+    const mq = window.matchMedia("(prefers-color-scheme: dark)")
+    setSysDark(mq.matches)
+    const onChange = (e: MediaQueryListEvent) => setSysDark(e.matches)
+    mq.addEventListener("change", onChange)
+    return () => mq.removeEventListener("change", onChange)
   }, [])
 
-  // Poll only the currently active tab
+  const dark = theme === "dark" || (theme === "system" && sysDark)
   useEffect(() => {
-    const interval = setInterval(() => {
-      refreshEntity(activeTab)
-    }, 2000)
-
-    return () => clearInterval(interval)
-  }, [activeTab])
-
-  const fetchAll = async () => {
-    const results = await Promise.allSettled(entityTypes.map((t) => fetchDeviceStatus(t)))
-    const commandsResults = await Promise.allSettled(entityTypes.map((t) => fetchDeviceCommands(t)))
-
-    const combined: Record<string, any> = {}
-    results.forEach((res, i) => {
-      if (res.status === "fulfilled") combined[entityTypes[i]] = res.value
-    })
-    setData(combined)
-
-    const cmdMap: Record<string, Command[]> = {}
-    commandsResults.forEach((res, i) => {
-      if (res.status === "fulfilled") cmdMap[entityTypes[i]] = res.value
-    })
-    setCommands(cmdMap)
+    document.documentElement.classList.toggle("dark", dark)
+  }, [dark])
+  const setThemePref = (t: ThemePref) => {
+    setTheme(t)
+    localStorage.setItem("ha_theme", t)
   }
 
-  const refreshEntity = async (type: string) => {
+  // ---- data ----
+  const refreshEntity = useCallback(async (type: string) => {
     try {
-      const result = await fetchDeviceStatus(type)
-      setData(prev => ({ ...prev, [type]: result }))
-    } catch (_) { }
+      const r = await fetchDeviceStatus(type)
+      setData((prev) => ({ ...prev, [type]: r }))
+    } catch {
+      /* keep last good state */
+    }
+  }, [])
+
+  const fetchAll = useCallback(async () => {
+    const [statuses, cmds, areaMap] = await Promise.all([
+      Promise.allSettled(ENTITY_TYPES.map((t) => fetchDeviceStatus(t))),
+      Promise.allSettled(ENTITY_TYPES.map((t) => fetchDeviceCommands(t))),
+      fetchAreas(),
+    ])
+    const d: Record<string, any> = {}
+    statuses.forEach((r, i) => { if (r.status === "fulfilled") d[ENTITY_TYPES[i]] = r.value })
+    setData(d)
+    const c: Record<string, Command[]> = {}
+    cmds.forEach((r, i) => { if (r.status === "fulfilled") c[ENTITY_TYPES[i]] = r.value })
+    setCommands(c)
+    setAreas(areaMap || {})
+  }, [])
+
+  useEffect(() => { fetchAll() }, [fetchAll])
+
+  // Poll only the active tab's entity types every 2s.
+  useEffect(() => {
+    const types = TABS.find((t) => t.id === activeTab)?.types ?? []
+    const iv = setInterval(() => types.forEach(refreshEntity), 2000)
+    return () => clearInterval(iv)
+  }, [activeTab, refreshEntity])
+
+  // ---- alerts ----
+  const alerts = computeAlerts(data, areas).filter((a) => !dismissed.includes(a.id))
+  const onAlertAction = (a: Alert) => {
+    if (!a.action) return
+    invokeCommand(a.action.type, a.action.command, [a.action.name]).finally(() =>
+      refreshEntity(a.action!.type)
+    )
+  }
+  const onDismiss = (id: string) => setDismissed((d) => [...d, id])
+
+  // ---- derived ----
+  const lights = data.light ?? {}
+  const thermostats = data.thermostat ?? {}
+  const speakers = data.speaker ?? {}
+  const lightsOn = Object.values(lights).filter((l: any) => l.status === "on").length
+  const others: [string, string, any][] = []
+  for (const t of ["vacuum", "door"]) {
+    for (const [n, s] of Object.entries(data[t] ?? {})) others.push([t, n, s])
+  }
+
+  const counts: Record<string, string | number> = {
+    lights: `${lightsOn}/${Object.keys(lights).length}`,
+    thermostat: Object.keys(thermostats).length,
+    media: Object.keys(speakers).length,
+    other: others.length,
   }
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <div className="flex justify-between items-center mb-4">
-        <h1 className="text-3xl font-bold tracking-tight">Home Control</h1>
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          Raw JSON
-          <Switch checked={showRaw} onCheckedChange={setShowRaw} />
+    <div className="max-w-[940px] mx-auto px-6 pt-7 pb-28">
+      {/* App bar */}
+      <header className="flex items-center justify-between mb-6">
+        <SuiteSwitcher />
+        <div className="flex items-center gap-2">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 h-[30px] px-3 rounded-full text-[12.5px] font-medium mr-1",
+              alerts.length ? "text-warm bg-warm/15" : "text-muted-foreground bg-muted"
+            )}
+          >
+            <span
+              className={cn(
+                "w-1.5 h-1.5 rounded-full",
+                alerts.length ? "bg-warm" : "bg-[oklch(0.72_0.17_150)]"
+              )}
+            />
+            {alerts.length ? `${alerts.length} alert${alerts.length > 1 ? "s" : ""}` : "All systems ok"}
+          </span>
+          <AlertsBell alerts={alerts} onAction={onAlertAction} onDismiss={onDismiss} />
+          <button
+            onClick={() => setThemePref(dark ? "light" : "dark")}
+            title="Toggle theme"
+            className="w-9 h-9 rounded-[9px] border border-border bg-card grid place-items-center hover:bg-muted transition-colors cursor-pointer"
+          >
+            {dark ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
+          </button>
           <TokenSettings onChange={fetchAll} />
         </div>
-      </div>
+      </header>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="flex w-full overflow-x-auto">
-          {entityTypes.map(type => (
-            <TabsTrigger key={type} value={type} className="capitalize">
-              {type}
+      <AlertBanners alerts={alerts} onAction={onAlertAction} onDismiss={onDismiss} />
+
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList className="bg-muted rounded-xl p-1 h-auto gap-1">
+          {TABS.map((t) => (
+            <TabsTrigger
+              key={t.id}
+              value={t.id}
+              className="rounded-lg px-4 py-1.5 text-[13.5px] font-medium data-[state=active]:bg-card data-[state=active]:shadow-sm"
+            >
+              {t.label}
+              <span className="ml-1.5 text-[11px] px-1.5 py-0.5 rounded-full bg-black/5 dark:bg-white/10 text-muted-foreground">
+                {counts[t.id]}
+              </span>
             </TabsTrigger>
           ))}
         </TabsList>
 
-        {entityTypes.map(type => (
-          <TabsContent key={type} value={type} className="mt-6">
-            <EntityTab
-              type={type}
-              data={data[type] ?? {}}
-              commands={commands[type] ?? []}
-              refresh={() => refreshEntity(type)}
-              showRaw={showRaw}
+        <TabsContent value="lights" className="mt-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
+            {Object.entries(lights).map(([name, state]) => (
+              <LightTile
+                key={name}
+                name={name}
+                state={state}
+                refresh={() => refreshEntity("light")}
+                label={areas[name]}
+              />
+            ))}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="thermostat" className="mt-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {Object.entries(thermostats).map(([name, state]) => (
+              <ThermostatCard
+                key={name}
+                name={name}
+                state={state}
+                refresh={() => refreshEntity("thermostat")}
+                label={areas[name]}
+              />
+            ))}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="media" className="mt-6">
+          <div className="max-w-[560px] mx-auto">
+            <MediaPlayerControllerCard
+              state={speakers}
+              refresh={() => refreshEntity("speaker")}
+              areas={areas}
             />
-          </TabsContent>
-        ))}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="other" className="mt-6">
+          <div className="flex flex-col gap-3">
+            {others.map(([type, name, state]) => (
+              <OtherDeviceCard
+                key={`${type}:${name}`}
+                type={type}
+                name={name}
+                state={state}
+                commands={commands[type] ?? []}
+                refresh={() => refreshEntity(type)}
+                areas={areas}
+              />
+            ))}
+          </div>
+        </TabsContent>
       </Tabs>
     </div>
   )
