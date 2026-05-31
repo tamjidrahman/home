@@ -1,0 +1,16 @@
+{
+  "ID": "home-ui",
+  "Name": "home-ui",
+  "Address": "127.0.0.1",
+  "Port": 3000,
+  "Tags": ["http", "home", "vhost"],
+  "Meta": {
+    "hostname": "home.basha.cloud",
+    "scheme": "http"
+  },
+  "Check": {
+    "HTTP": "http://127.0.0.1:3000/",
+    "Interval": "10s",
+    "Timeout": "2s"
+  }
+}

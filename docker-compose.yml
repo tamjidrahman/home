@@ -39,3 +39,18 @@ services:
     depends_on:
       - api
     restart: unless-stopped
+
+  # Registers home-api + home-ui with the local Consul agent on startup;
+  # deregisters them on SIGTERM (compose down). consul-template on the
+  # host watches the catalog and re-renders Caddy automatically.
+  consul-registrar:
+    image: curlimages/curl:8.10.1
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./consul/services:/services:ro
+      - ./consul/registrar.sh:/registrar.sh:ro
+    entrypoint: ["sh", "/registrar.sh"]
+    depends_on:
+      - api
+      - ui
