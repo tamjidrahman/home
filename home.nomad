@@ -76,9 +76,11 @@ job "home" {
           hostname = "api.basha.cloud"
           scheme   = "http"
         }
+        # `/` returns 401 (auth required); /openapi.json is the stable
+        # unauthenticated FastAPI endpoint.
         check {
           type     = "http"
-          path     = "/"
+          path     = "/openapi.json"
           interval = "10s"
           timeout  = "2s"
         }
