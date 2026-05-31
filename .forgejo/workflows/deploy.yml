@@ -46,10 +46,6 @@ jobs:
             docker push git.basha.cloud/tamjid/$service:latest
           done
 
-      # One-time migration cleanup: tear down the legacy compose stack.
-      - name: Tear down legacy compose stack (no-op once migrated)
-        run: docker compose -p home down 2>/dev/null || true
-
       - name: Submit Nomad job
         # Runtime secrets passed as job vars. TODO: switch to Vault template{}.
         run: |
