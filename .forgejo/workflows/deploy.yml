@@ -14,15 +14,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Write .env from secrets
-        run: |
-          cat > .env <<EOF
-          HOMEASSISTANT_URL=${{ secrets.HOMEASSISTANT_URL }}
-          SERVICE_HOMEASSISTANT_TOKEN=${{ secrets.SERVICE_HOMEASSISTANT_TOKEN }}
-          NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL }}
-          TAG=$TAG
-          EOF
-
       - name: Log in to Forgejo container registry
         # Auto-provided GITHUB_TOKEN doesn't have write:package rights to
         # user-owned packages, so use a dedicated PAT stored as a repo secret.
@@ -30,16 +21,40 @@ jobs:
           echo "${{ secrets.REGISTRY_TOKEN }}" \
             | docker login git.basha.cloud -u tamjid --password-stdin
 
-      - name: Build images
-        run: docker compose build
-
-      - name: Push :${{ github.sha }} and :latest
+      - name: Build home-api image
         run: |
-          docker compose push
+          docker build \
+            -t git.basha.cloud/tamjid/home-api:$TAG \
+            -t git.basha.cloud/tamjid/home-api:latest \
+            -f Dockerfile .
+
+      - name: Build home-ui image
+        # NEXT_PUBLIC_API_URL is browser-reachable, baked into the JS
+        # bundle at build time, not a runtime env var.
+        run: |
+          docker build \
+            -t git.basha.cloud/tamjid/home-ui:$TAG \
+            -t git.basha.cloud/tamjid/home-ui:latest \
+            --build-arg NEXT_PUBLIC_API_URL="${{ secrets.NEXT_PUBLIC_API_URL }}" \
+            -f home-ui/Dockerfile \
+            home-ui
+
+      - name: Push :$TAG and :latest
+        run: |
           for service in home-api home-ui; do
-            docker tag "git.basha.cloud/tamjid/$service:$TAG" "git.basha.cloud/tamjid/$service:latest"
-            docker push "git.basha.cloud/tamjid/$service:latest"
+            docker push git.basha.cloud/tamjid/$service:$TAG
+            docker push git.basha.cloud/tamjid/$service:latest
           done
 
-      - name: Deploy
-        run: docker compose up -d --remove-orphans
+      # One-time migration cleanup: tear down the legacy compose stack.
+      - name: Tear down legacy compose stack (no-op once migrated)
+        run: docker compose -p home down 2>/dev/null || true
+
+      - name: Submit Nomad job
+        # Runtime secrets passed as job vars. TODO: switch to Vault template{}.
+        run: |
+          nomad job run \
+            -var "tag=$TAG" \
+            -var "homeassistant_url=${{ secrets.HOMEASSISTANT_URL }}" \
+            -var "ha_service_token=${{ secrets.SERVICE_HOMEASSISTANT_TOKEN }}" \
+            home.nomad
