@@ -47,10 +47,7 @@ jobs:
           done
 
       - name: Submit Nomad job
-        # Runtime secrets passed as job vars. TODO: switch to Vault template{}.
+        # Runtime secrets are pulled from Vault by the task at start time
+        # (see identity{}/vault{}/template{} in home.nomad). No -var here.
         run: |
-          nomad job run \
-            -var "tag=$TAG" \
-            -var "homeassistant_url=${{ secrets.HOMEASSISTANT_URL }}" \
-            -var "ha_service_token=${{ secrets.SERVICE_HOMEASSISTANT_TOKEN }}" \
-            home.nomad
+          nomad job run -var "tag=$TAG" home.nomad

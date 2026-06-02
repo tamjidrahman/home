@@ -7,9 +7,10 @@
 # Vhosts (api.basha.cloud + home.basha.cloud) are auto-rendered from
 # Consul by consul-template — use dynamic ports.
 #
-# Secrets (HOMEASSISTANT_URL, SERVICE_HOMEASSISTANT_TOKEN) are passed as
-# job vars from CI for now. TODO: switch to Vault `template { vault {} }`
-# once Vault AppRole is wired up.
+# Secrets (HOMEASSISTANT_URL, SERVICE_HOMEASSISTANT_TOKEN) come from
+# Vault at `secret/services/home` via workload identity — see the
+# `identity` + `vault` + `template` blocks on the api task below.
+# CI no longer passes them as `-var`.
 #
 # config.toml is baked into the home-api image by Dockerfile (COPY), so
 # no host file or template needed at runtime.
@@ -18,18 +19,6 @@ variable "tag" {
   type        = string
   default     = "latest"
   description = "Image tag — CI passes the commit SHA."
-}
-
-variable "homeassistant_url" {
-  type        = string
-  default     = ""
-  description = "Home Assistant base URL (e.g. http://192.168.50.180:8123). CI passes from secrets."
-}
-
-variable "ha_service_token" {
-  type        = string
-  default     = ""
-  description = "Long-lived HA token for the api service. CI passes from secrets."
 }
 
 job "home" {
@@ -58,9 +47,31 @@ job "home" {
         ports = ["http"]
       }
 
-      env {
-        HOMEASSISTANT_URL           = var.homeassistant_url
-        SERVICE_HOMEASSISTANT_TOKEN = var.ha_service_token
+      # Workload identity → Vault. Nomad signs a JWT with aud="vault.io";
+      # Vault's JWT auth role "home-service" trusts it (bound to
+      # nomad_job_id=home) and returns a token with read on
+      # secret/data/services/home.
+      identity {
+        name = "vault_default"
+        aud  = ["vault.io"]
+        ttl  = "1h"
+      }
+
+      vault {
+        role = "home-service"
+      }
+
+      # Pull the env from Vault at task start; written to secrets/env
+      # (private to the task), exposed as process env via env=true.
+      template {
+        data = <<EOF
+{{ with secret "secret/data/services/home" }}
+HOMEASSISTANT_URL={{ .Data.data.homeassistant_url }}
+SERVICE_HOMEASSISTANT_TOKEN={{ .Data.data.service_token }}
+{{ end }}
+EOF
+        destination = "secrets/env"
+        env         = true
       }
 
       resources {
