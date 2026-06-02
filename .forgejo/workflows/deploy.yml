@@ -8,18 +8,35 @@ on:
 jobs:
   deploy:
     runs-on: home-server
+    permissions:
+      id-token: write   # request OIDC JWT for Vault login
     env:
       TAG: ${{ github.sha }}
+      VAULT_ADDR: https://vault.basha.cloud
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Log in to Forgejo container registry
-        # Auto-provided GITHUB_TOKEN doesn't have write:package rights to
-        # user-owned packages, so use a dedicated PAT stored as a repo secret.
+      - name: Fetch build secrets from Vault via OIDC
+        # Workload identity: Forgejo signs a JWT, Vault validates against
+        # its JWKS endpoint, returns a short-lived token (10m) scoped to
+        # the home-build policy. No static credentials anywhere.
         run: |
-          echo "${{ secrets.REGISTRY_TOKEN }}" \
-            | docker login git.basha.cloud -u tamjid --password-stdin
+          ID_TOKEN=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=vault.io" | jq -r .value)
+          VAULT_TOKEN=$(curl -s -X POST "$VAULT_ADDR/v1/auth/jwt-forgejo/login" \
+            -d "{\"role\":\"home-build\",\"jwt\":\"$ID_TOKEN\"}" | jq -r .auth.client_token)
+          SECRETS=$(curl -sH "X-Vault-Token: $VAULT_TOKEN" \
+            "$VAULT_ADDR/v1/secret/data/ci/home" | jq -r .data.data)
+          REGISTRY_TOKEN=$(echo "$SECRETS" | jq -r .registry_token)
+          NEXT_PUBLIC_API_URL=$(echo "$SECRETS" | jq -r .next_public_api_url)
+          echo "::add-mask::$REGISTRY_TOKEN"
+          echo "REGISTRY_TOKEN=$REGISTRY_TOKEN" >> $GITHUB_ENV
+          echo "NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL" >> $GITHUB_ENV
+
+      - name: Log in to Forgejo container registry
+        run: |
+          echo "$REGISTRY_TOKEN" | docker login git.basha.cloud -u tamjid --password-stdin
 
       - name: Build home-api image
         run: |
@@ -35,7 +52,7 @@ jobs:
           docker build \
             -t git.basha.cloud/tamjid/home-ui:$TAG \
             -t git.basha.cloud/tamjid/home-ui:latest \
-            --build-arg NEXT_PUBLIC_API_URL="${{ secrets.NEXT_PUBLIC_API_URL }}" \
+            --build-arg NEXT_PUBLIC_API_URL="$NEXT_PUBLIC_API_URL" \
             -f home-ui/Dockerfile \
             home-ui
 
