@@ -21,18 +21,58 @@ jobs:
         # Workload identity: Forgejo signs a JWT, Vault validates against
         # its JWKS endpoint, returns a short-lived token (10m) scoped to
         # the home-build policy. No static credentials anywhere.
+        #
+        # NOTE: don't use `set -x` — it'd echo `REGISTRY_TOKEN=<value>`
+        # before ::add-mask:: can take effect. Diagnostics print lengths
+        # and HTTP status codes only.
         run: |
-          ID_TOKEN=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=vault.io" | jq -r .value)
-          VAULT_TOKEN=$(curl -s -X POST "$VAULT_ADDR/v1/auth/jwt-forgejo/login" \
-            -d "{\"role\":\"home-build\",\"jwt\":\"$ID_TOKEN\"}" | jq -r .auth.client_token)
-          SECRETS=$(curl -sH "X-Vault-Token: $VAULT_TOKEN" \
-            "$VAULT_ADDR/v1/secret/data/ci/home" | jq -r .data.data)
-          REGISTRY_TOKEN=$(echo "$SECRETS" | jq -r .registry_token)
-          NEXT_PUBLIC_API_URL=$(echo "$SECRETS" | jq -r .next_public_api_url)
+          set -eo pipefail
+          echo "tools: $(which curl) $(which jq)"
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            echo "ERROR: ACTIONS_ID_TOKEN_REQUEST_{URL,TOKEN} not set (permissions: id-token: write missing?)"
+            exit 1
+          fi
+
+          echo "Step 1: request OIDC ID token from Forgejo"
+          ID_RESP=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=vault.io")
+          ID_TOKEN=$(echo "$ID_RESP" | jq -r .value)
+          if [ -z "$ID_TOKEN" ] || [ "$ID_TOKEN" = "null" ]; then
+            echo "ERROR: ID token fetch failed. Response (token field removed):"
+            echo "$ID_RESP" | jq 'del(.value)'
+            exit 1
+          fi
+          echo "ID token length: ${#ID_TOKEN}"
+
+          echo "Step 2: exchange JWT for Vault token at jwt-forgejo/login"
+          LOGIN_HTTP=$(curl -s -o /tmp/login.json -w '%{http_code}' \
+            -X POST "$VAULT_ADDR/v1/auth/jwt-forgejo/login" \
+            -d "{\"role\":\"home-build\",\"jwt\":\"$ID_TOKEN\"}")
+          echo "Vault login HTTP: $LOGIN_HTTP"
+          VAULT_TOKEN=$(jq -r .auth.client_token < /tmp/login.json)
+          if [ -z "$VAULT_TOKEN" ] || [ "$VAULT_TOKEN" = "null" ]; then
+            echo "ERROR: Vault login failed. Response (client_token removed):"
+            jq 'del(.auth.client_token)' < /tmp/login.json
+            exit 1
+          fi
+          rm -f /tmp/login.json
+
+          echo "Step 3: fetch build secrets from secret/ci/home"
+          SECRETS_HTTP=$(curl -s -o /tmp/sec.json -w '%{http_code}' \
+            -H "X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/secret/data/ci/home")
+          echo "Vault read HTTP: $SECRETS_HTTP"
+          REGISTRY_TOKEN=$(jq -r .data.data.registry_token < /tmp/sec.json)
+          NEXT_PUBLIC_API_URL=$(jq -r .data.data.next_public_api_url < /tmp/sec.json)
+          rm -f /tmp/sec.json
+          if [ -z "$REGISTRY_TOKEN" ] || [ "$REGISTRY_TOKEN" = "null" ]; then
+            echo "ERROR: registry_token missing from response"
+            exit 1
+          fi
+
           echo "::add-mask::$REGISTRY_TOKEN"
           echo "REGISTRY_TOKEN=$REGISTRY_TOKEN" >> $GITHUB_ENV
           echo "NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL" >> $GITHUB_ENV
+          echo "OK"
 
       - name: Log in to Forgejo container registry
         run: |
