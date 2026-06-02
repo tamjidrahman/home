@@ -8,8 +8,7 @@ on:
 jobs:
   deploy:
     runs-on: home-server
-    permissions:
-      id-token: write   # request OIDC JWT for Vault login
+    enable-openid-connect: true   # Forgejo-specific: exposes ACTIONS_ID_TOKEN_REQUEST_{URL,TOKEN}
     env:
       TAG: ${{ github.sha }}
       VAULT_ADDR: https://vault.basha.cloud
