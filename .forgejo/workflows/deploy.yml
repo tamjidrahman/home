@@ -42,6 +42,10 @@ jobs:
             exit 1
           fi
           echo "ID token length: ${#ID_TOKEN}"
+          # Decode header + payload (no secrets — JWT content is public)
+          pad() { local s="$1"; while [ $((${#s} % 4)) -ne 0 ]; do s="$s="; done; echo "$s"; }
+          echo "JWT header: $(pad "$(echo "$ID_TOKEN" | cut -d. -f1)" | base64 -d 2>/dev/null)"
+          echo "JWT claims: $(pad "$(echo "$ID_TOKEN" | cut -d. -f2)" | base64 -d 2>/dev/null)"
 
           echo "Step 2: exchange JWT for Vault token at jwt-forgejo/login"
           LOGIN_HTTP=$(curl -s -o /tmp/login.json -w '%{http_code}' \
