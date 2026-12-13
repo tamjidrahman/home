@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import get_args, get_origin
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse
+import jwt
 import toml
 from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,6 +19,31 @@ from homeassistant.thermostat import Thermostat
 from homeassistant.vacuum import Vacuum, get_room_data
 
 
+def signed_in(assertion: str) -> bool:
+    """Whether Authentik signed this for the home application.
+
+    The page's vhost adds it after a sign-in, but the API's own port and vhost
+    are reachable without one, so only the signature is trusted.
+    """
+    client_id = os.getenv("AUTHENTIK_CLIENT_ID")
+    client_secret = os.getenv("AUTHENTIK_CLIENT_SECRET")
+    if not (assertion and client_id and client_secret):
+        return False
+    try:
+        # A proxy provider has no signing key: Authentik signs with its client secret.
+        jwt.decode(
+            assertion,
+            client_secret,
+            algorithms=["HS256"],
+            audience=client_id,
+            options={"require": ["exp", "aud"]},
+        )
+    except jwt.InvalidTokenError as error:
+        print(f"warning: refused a sign-in assertion ({error})")
+        return False
+    return True
+
+
 class TokenAuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         # Schema + docs are public — /openapi.json already exposes the full
@@ -26,15 +52,16 @@ class TokenAuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         auth_header = request.headers.get("Authorization", "")
-        if not auth_header.startswith("Bearer "):
+        # An empty bearer would fall back to the service token.
+        token = auth_header[7:].strip() if auth_header.startswith("Bearer ") else ""
+        if token:
+            client.set_token(token)
+        elif not signed_in(request.headers.get("X-authentik-jwt", "")):
             return JSONResponse(
                 status_code=401,
-                content={"detail": "Authorization header with Bearer token required"}
+                content={"detail": "Sign in, or send a Bearer token"}
             )
-
-        # Set token for downstream use
-        token = auth_header[7:]
-        client.set_token(token)
+        # A signed-in request leaves the token unset, which means the service token.
 
         return await call_next(request)
 
@@ -48,6 +75,13 @@ app.add_middleware(
     allow_methods=["*"],  # Allow all HTTP methods (GET, POST, etc)
     allow_headers=["*"],  # Allow all headers (e.g. Authorization, Content-Type)
 )
+
+
+@app.exception_handler(client.HomeAssistantError)
+def home_assistant_error(request: Request, error: client.HomeAssistantError):
+    # Only a caller's own token is the caller's fault.
+    caller_token = isinstance(error, client.TokenRefused) and not error.service_token
+    return JSONResponse(status_code=401 if caller_token else 502, content={"detail": str(error)})
 
 
 @app.get("/health")

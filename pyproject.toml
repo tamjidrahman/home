@@ -13,6 +13,7 @@ toml = "^0.10.2"
 fastapi = "^0.115.12"
 uvicorn = "^0.34.3"
 makefun = "^1.16.0"
+pyjwt = "^2.10"
 
 [tool.poetry.scripts]
 home = "home:app"
@@ -21,6 +22,7 @@ home = "home:app"
 pyinstaller = "^6.11.0"
 httmock = "^1.4.0"
 pytest = "^8.3.3"
+httpx = "^0.28"
 
 [build-system]
 requires = ["poetry-core"]

@@ -7,7 +7,12 @@
 # Vhosts (api.basha.cloud + home.basha.cloud) are auto-rendered from
 # Consul by consul-template — use dynamic ports.
 #
-# Secrets (HOMEASSISTANT_URL, SERVICE_HOMEASSISTANT_TOKEN) come from
+# home.basha.cloud asks for an Authentik sign-in (meta.auth = "forward").
+# The page passes Authentik's signed assertion to the API, which checks it
+# and then talks to Home Assistant with its own token.
+#
+# Secrets (HOMEASSISTANT_URL, SERVICE_HOMEASSISTANT_TOKEN and the Authentik
+# provider's AUTHENTIK_CLIENT_ID and AUTHENTIK_CLIENT_SECRET) come from
 # Vault at `secret/services/home` via workload identity — see the
 # `identity` + `vault` + `template` blocks on the api task below.
 # CI no longer passes them as `-var`.
@@ -68,6 +73,8 @@ job "home" {
 {{ with secret "secret/data/services/home" }}
 HOMEASSISTANT_URL={{ .Data.data.homeassistant_url }}
 SERVICE_HOMEASSISTANT_TOKEN={{ .Data.data.service_token }}
+AUTHENTIK_CLIENT_ID={{ .Data.data.authentik_client_id }}
+AUTHENTIK_CLIENT_SECRET={{ .Data.data.authentik_client_secret }}
 {{ end }}
 EOF
         destination = "secrets/env"
@@ -120,6 +127,11 @@ EOF
         ports = ["http"]
       }
 
+      # The page's server calls the API; the browser never does.
+      env {
+        API_URL = "https://api.basha.cloud"
+      }
+
       resources {
         cpu    = 200
         memory = 256
@@ -132,6 +144,9 @@ EOF
         meta {
           hostname = "home.basha.cloud"
           scheme   = "http"
+          # Caddy asks Authentik before it serves this vhost. Authentik needs
+          # a proxy provider for it, in "forward auth (single application)" mode.
+          auth     = "forward"
         }
         check {
           type     = "http"

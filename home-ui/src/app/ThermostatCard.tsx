@@ -20,12 +20,10 @@ export function ThermostatCard({
   name,
   state,
   refresh,
-  label,
 }: {
   name: string
   state: ThermostatState
   refresh: () => void
-  label?: string
 }) {
   const [pending, setPending] = useState<number | null>(null)
 
@@ -47,7 +45,7 @@ export function ThermostatCard({
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2">
             <Thermometer className="w-5 h-5 text-muted-foreground" />
-            <span className="font-medium">{label ?? cap(name)}</span>
+            <span className="font-medium">{cap(name)}</span>
           </div>
           {state.mode && (
             <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

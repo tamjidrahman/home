@@ -16,14 +16,12 @@ export function OtherDeviceCard({
   state,
   commands,
   refresh,
-  areas,
 }: {
   type: string
   name: string
   state: any
   commands: Command[]
   refresh: () => void
-  areas?: Record<string, string>
 }) {
   const [openCmd, setOpenCmd] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[]>([])
@@ -49,8 +47,7 @@ export function OtherDeviceCard({
   const openMulti = cmds.find((c) => c.name === openCmd)
   const openMultiParam = openMulti ? multiParamOf(openMulti) : undefined
 
-  const area = areas?.[name]
-  const detail = [stateText && cap(stateText), battery != null && `${battery}% battery`, area]
+  const detail = [stateText && cap(stateText), battery != null && `${battery}% battery`]
     .filter(Boolean)
     .join(" · ")
 
