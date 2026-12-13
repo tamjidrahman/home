@@ -5,8 +5,11 @@ config driven React UI, fastapi API, CLI for homeassistant
 home.basha.cloud asks for an Authentik sign-in. The browser only talks to the
 page's own server, which passes Authentik's signed assertion to the API. The
 API checks it and talks to Home Assistant with its own token, so no browser
-holds one. A caller that sends its own Home Assistant token as a Bearer token
-to the API is still served with that token.
+holds one.
+
+The API refuses every request without a valid signed assertion, apart from
+`/health`, so it stays shut even when the proxy in front of it asks for no
+sign-in.
 
 The deploy needs:
 

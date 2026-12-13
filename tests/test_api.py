@@ -10,6 +10,7 @@ from pathlib import Path
 
 import jwt
 import pytest
+from fastapi.routing import APIRoute
 from httmock import HTTMock, all_requests, response
 from requests.exceptions import ConnectionError
 
@@ -97,17 +98,41 @@ def test_a_sign_in_reads_with_the_server_token(ha):
     [
         {},
         {"Authorization": "Bearer "},
+        {"Authorization": f"Bearer {SERVER_TOKEN}"},
         sign_in(secret="another-secret-" + "y" * 48),
         sign_in(audience="another-application"),
         sign_in(expires_in=-60),
         {"X-authentik-jwt": "not-a-token"},
     ],
-    ids=["nothing", "empty bearer", "forged", "another application", "expired", "garbage"],
+    ids=["nothing", "empty bearer", "a Home Assistant token", "forged", "another application", "expired", "garbage"],
 )
 def test_anything_else_is_refused_before_home_assistant(ha, headers):
     reply = http.post("/light/on?light=office", headers=headers)
 
     assert reply.status_code == 401
+    assert ha.calls == []
+
+
+# Intent: the same, on every route and with no proxy in front. Caddy drops its
+# sign-in block while Authentik is unhealthy, so the API cannot rely on it.
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer a-token"}], ids=["nothing", "bearer"])
+def test_every_route_needs_a_sign_in(ha, headers):
+    routes = [r for r in api.app.routes if r.path != "/health"]
+    assert any(isinstance(r, APIRoute) for r in routes)
+
+    open_routes = [
+        r.path
+        for r in routes
+        if http.request(min(r.methods), r.path, headers=headers).status_code != 401
+    ]
+
+    assert open_routes == []
+    assert ha.calls == []
+
+
+# Intent: Nomad's health check has no sign-in to send.
+def test_health_answers_without_a_sign_in(ha):
+    assert http.get("/health").status_code == 200
     assert ha.calls == []
 
 
@@ -127,15 +152,6 @@ def test_a_rejected_server_token_is_named(ha):
     assert reply.status_code == 502
     assert reply.json() == {"detail": "Home Assistant refused the server's token"}
     assert reply.headers["access-control-allow-origin"] == "*"
-
-
-def test_a_rejected_caller_token_is_refused(ha):
-    ha.reject = True
-
-    reply = http.get("/light/status", headers={"Authorization": "Bearer stale"})
-
-    assert reply.status_code == 401
-    assert reply.json() == {"detail": "Home Assistant refused this token"}
 
 
 # Intent: "a plain warning when it cannot connect" needs the API to say so.

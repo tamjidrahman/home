@@ -94,11 +94,10 @@ EOF
           hostname = "api.basha.cloud"
           scheme   = "http"
         }
-        # `/` returns 401 (auth required); /openapi.json is the stable
-        # unauthenticated FastAPI endpoint.
+        # /health is the only path the API serves without a sign-in.
         check {
           type     = "http"
-          path     = "/openapi.json"
+          path     = "/health"
           interval = "10s"
           timeout  = "2s"
         }

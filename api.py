@@ -22,8 +22,8 @@ from homeassistant.vacuum import Vacuum, get_room_data
 def signed_in(assertion: str) -> bool:
     """Whether Authentik signed this for the home application.
 
-    The page's vhost adds it after a sign-in, but the API's own port and vhost
-    are reachable without one, so only the signature is trusted.
+    The API's own port and vhost ask for no sign-in, and Caddy drops the page
+    vhost's sign-in while Authentik is unhealthy, so only the signature is trusted.
     """
     client_id = os.getenv("AUTHENTIK_CLIENT_ID")
     client_secret = os.getenv("AUTHENTIK_CLIENT_SECRET")
@@ -44,44 +44,32 @@ def signed_in(assertion: str) -> bool:
     return True
 
 
-class TokenAuthMiddleware(BaseHTTPMiddleware):
+class SignInMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        # Schema + docs are public — /openapi.json already exposes the full
-        # surface, so locking the rendered UIs adds no security.
-        if request.url.path in ("/health", "/openapi.json", "/docs", "/redoc"):
+        # Nomad's health check has no sign-in to send.
+        if request.url.path == "/health":
             return await call_next(request)
 
-        auth_header = request.headers.get("Authorization", "")
-        # An empty bearer would fall back to the service token.
-        token = auth_header[7:].strip() if auth_header.startswith("Bearer ") else ""
-        if token:
-            client.set_token(token)
-        elif not signed_in(request.headers.get("X-authentik-jwt", "")):
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Sign in, or send a Bearer token"}
-            )
-        # A signed-in request leaves the token unset, which means the service token.
+        if not signed_in(request.headers.get("X-authentik-jwt", "")):
+            return JSONResponse(status_code=401, content={"detail": "Sign in first"})
 
         return await call_next(request)
 
 
 app = FastAPI()
-app.add_middleware(TokenAuthMiddleware)
+app.add_middleware(SignInMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # Frontend URL (Next.js dev server)
     allow_credentials=False,
     allow_methods=["*"],  # Allow all HTTP methods (GET, POST, etc)
-    allow_headers=["*"],  # Allow all headers (e.g. Authorization, Content-Type)
+    allow_headers=["*"],  # Allow all headers (e.g. Content-Type)
 )
 
 
 @app.exception_handler(client.HomeAssistantError)
 def home_assistant_error(request: Request, error: client.HomeAssistantError):
-    # Only a caller's own token is the caller's fault.
-    caller_token = isinstance(error, client.TokenRefused) and not error.service_token
-    return JSONResponse(status_code=401 if caller_token else 502, content={"detail": str(error)})
+    return JSONResponse(status_code=502, content={"detail": str(error)})
 
 
 @app.get("/health")
@@ -232,30 +220,3 @@ register_routes("vacuum", vacuums, app, param_overrides=vacuum_overrides)
 """ Doors """
 doors = [Door(d["entity_id"], lock_id=d.get("lock_id")) for d in config["doors"]]
 register_routes("door", doors, app)
-
-
-# Tell Swagger / Redoc about the bearer scheme the TokenAuthMiddleware
-# enforces, so /docs shows the Authorize button and "Try it out" sends
-# the token. The middleware still does the actual check.
-from fastapi.openapi.utils import get_openapi
-
-_PUBLIC_PATHS = {"/health", "/openapi.json", "/docs", "/redoc"}
-
-
-def custom_openapi():
-    if app.openapi_schema:
-        return app.openapi_schema
-    schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
-    schema.setdefault("components", {})["securitySchemes"] = {
-        "BearerAuth": {"type": "http", "scheme": "bearer"}
-    }
-    for path, methods in schema["paths"].items():
-        if path in _PUBLIC_PATHS:
-            continue
-        for op in methods.values():
-            op.setdefault("security", []).append({"BearerAuth": []})
-    app.openapi_schema = schema
-    return schema
-
-
-app.openapi = custom_openapi
