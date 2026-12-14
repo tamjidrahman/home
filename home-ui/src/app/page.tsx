@@ -163,7 +163,7 @@ export default function HomePage() {
             {dark ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
           </button>
           <a
-            href="/outpost.goauthentik.io/sign_out"
+            href="/sign-out"
             title="Sign out"
             aria-label="Sign out"
             className="w-9 h-9 rounded-[9px] border border-border bg-card grid place-items-center hover:bg-muted transition-colors"
