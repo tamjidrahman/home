@@ -64,6 +64,9 @@ job "home" {
 
       vault {
         role = "home-service"
+        # A replaced token must not restart the task: the template below restarts
+        # it when a secret really changes.
+        change_mode = "noop"
       }
 
       # Pull the env from Vault at task start; written to secrets/env
