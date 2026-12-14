@@ -26,6 +26,18 @@ class Thermostat(Commandable):
             },
         )
 
+    def set_range(self, low: float, high: float):
+        """Set the low and high of the heat-and-cool range"""
+        return client.command_service(
+            "climate",
+            "set_temperature",
+            {
+                "entity_id": self.entity_id,
+                "target_temp_low": low,
+                "target_temp_high": high,
+            },
+        )
+
     def status(self, verbose: bool = False) -> dict:
         """Get status of the thermostat."""
         raw_status = client.get_entity_status(self.entity_id)

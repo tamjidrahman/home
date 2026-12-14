@@ -234,6 +234,22 @@ def test_brightness_reaches_home_assistant(ha):
     ]
 
 
+# Intent: the captain's choice that the page moves the low and the high of a
+# heat-and-cool range. Home Assistant takes the two only together.
+def test_a_range_reaches_home_assistant(ha):
+    reply = http.post("/thermostat/set_range?thermostat=thermostat&low=67&high=74", headers=sign_in())
+
+    assert reply.status_code == 200
+    assert ha.calls == [
+        (
+            "POST",
+            "/api/services/climate/set_temperature",
+            SERVER_TOKEN,
+            {"entity_id": "climate.nest_learning_thermostat_4th_gen_thermostat", "target_temp_low": 67, "target_temp_high": 74},
+        )
+    ]
+
+
 # Intent: one unavailable device must not fail its status.
 def test_an_unavailable_thermostat_is_reported(ha):
     ha.no_reading = "unavailable"

@@ -384,6 +384,10 @@
     letter-spacing: -0.03em;
     line-height: 1;
   }
+  /* Room between the two ends' buttons, so a press lands on one of them. */
+  .line.end {
+    margin-top: 8px;
+  }
   .stepper {
     display: flex;
     align-items: center;
