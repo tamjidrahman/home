@@ -32,19 +32,19 @@ class Light(Commandable):
 
         autolight_status = client.get_entity_status(self.autolight_entity_id)
 
-        raw_status["autolight_status"] = autolight_status["state"]
-
         if verbose:
+            raw_status["autolight_status"] = autolight_status["state"]
             return raw_status
 
-        status = {
+        return self._reading(raw_status, autolight_status)
+
+    def _reading(self, raw_status: dict, autolight_status: dict) -> dict:
+        return {
             "status": raw_status["state"],
-            "autolight_status": raw_status["autolight_status"],
+            "autolight_status": autolight_status["state"],
             "brightness": raw_status["attributes"].get("brightness"),
             "color_temp": raw_status["attributes"].get("color_temp"),
         }
-
-        return status
 
     def toggle(self):
         """

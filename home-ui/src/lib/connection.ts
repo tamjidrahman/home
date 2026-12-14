@@ -1,42 +1,36 @@
-import { cap } from "./format.ts";
+// What stands between the page and the home: the sign-in ("out"), the way to
+// the home server ("house"), Home Assistant ("ha") or its token ("token").
+export type Fault = "out" | "house" | "ha" | "token";
 
 export class ConnectionError extends Error {
-  signedOut: boolean;
+  fault: Fault;
 
-  constructor(message: string, signedOut = false) {
+  constructor(message: string, fault: Fault) {
     super(message);
-    this.signedOut = signedOut;
+    this.fault = fault;
   }
 }
 
-export type Connection =
-  | { state: "connecting" | "ok" }
-  | { state: "down" | "partial"; title: string; detail: string; signedOut: boolean };
+export type Link = {
+  // When silence is counted from: the last good answer, or later if the page
+  // only began looking then (first load, or back from being hidden).
+  since: number;
+  goodAt: number | null;
+  error: ConnectionError | null;
+};
 
-/**
- * One verdict from the latest answer for each device type: absent while none
- * has come, null for a good reply. "ok" takes a good reply from every type.
- */
-export function describeConnection(
-  types: string[],
-  errors: Record<string, ConnectionError | null>
-): Connection {
-  const failed = types.filter((t) => errors[t]);
-  if (!failed.length) {
-    return { state: types.every((t) => t in errors) ? "ok" : "connecting" };
-  }
+export type Connection = "connecting" | "ok" | "checking" | Fault;
 
-  const problems = failed.map((t) => errors[t] as ConnectionError);
-  const signedOut = problems.some((p) => p.signedOut);
-  const detail = (problems.find((p) => p.signedOut) ?? problems[0]).message;
+// One lost read is not an outage, so a fault shows only once silence lasts this long.
+export const SILENCE_MS = 5000;
+// Reads are 2 seconds apart, so an answer this young means none has been missed.
+const FRESH_MS = 4000;
 
-  if (signedOut || failed.length === types.length) {
-    return { state: "down", title: "Cannot connect", detail, signedOut };
-  }
-  return {
-    state: "partial",
-    title: `No answer for ${failed.map((t) => cap(t).toLowerCase()).join(", ")}`,
-    detail,
-    signedOut,
-  };
+export function describeConnection(link: Link, now: number): Connection {
+  // No later read can succeed without a new sign-in, so this one need not wait.
+  if (link.error?.fault === "out") return "out";
+  if (now - link.since >= SILENCE_MS) return link.error?.fault ?? "house";
+  if (link.goodAt === null) return "connecting";
+  // A read that has failed since the answer makes it old, however recent.
+  return !link.error && now - link.goodAt < FRESH_MS ? "ok" : "checking";
 }

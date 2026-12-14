@@ -53,3 +53,10 @@ test("a path cannot send the assertion to another host", async () => {
 
   assert.equal(seen.at(-1).url, "//elsewhere.example/x");
 });
+
+// Intent: nothing stores what the devices said.
+test("an answer is marked not to be stored", async () => {
+  const reply = await route.GET(from("/api/home", { headers: { "X-authentik-jwt": "signed" } }), params("home"));
+
+  assert.equal(reply.headers.get("cache-control"), "no-store");
+});

@@ -1,42 +1,50 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 
+import { fetchHome } from "../src/lib/api.ts";
 import { ConnectionError, describeConnection } from "../src/lib/connection.ts";
 
-const TYPES = ["light", "speaker"];
+const start = 1_000_000;
+const link = (over) => ({ since: start, goodAt: null, error: null, ...over });
+const refused = new ConnectionError("Home Assistant refused the server's token", "token");
 
-// Intent: a page that cannot connect says so, never "All systems ok" without a good reply.
-test("ok only after every type has answered well", () => {
-  assert.equal(describeConnection(TYPES, {}).state, "connecting");
-  assert.equal(describeConnection(TYPES, { light: null }).state, "connecting");
-  assert.equal(describeConnection(TYPES, { light: null, speaker: null }).state, "ok");
+// Intent: a page that cannot connect says so, never all is well without a fresh answer.
+test("ok only while a good answer is fresh", () => {
+  assert.equal(describeConnection(link(), start + 100), "connecting");
+  assert.equal(describeConnection(link(), start + 6000), "house");
+  assert.equal(describeConnection(link({ goodAt: start }), start + 1000), "ok");
+  assert.equal(describeConnection(link({ goodAt: start }), start + 4500), "checking");
 });
 
-test("every type failing says it cannot connect, with the reason", () => {
-  const refused = new ConnectionError("Home Assistant refused the server's token");
+// Intent: one failed read is not a warning; silence that lasts names what broke.
+test("a fault shows after five seconds without a good answer", () => {
+  const failing = link({ goodAt: start, error: refused });
 
-  assert.deepEqual(describeConnection(TYPES, { light: refused, speaker: refused }), {
-    state: "down",
-    title: "Cannot connect",
-    detail: "Home Assistant refused the server's token",
-    signedOut: false,
-  });
+  assert.equal(describeConnection(failing, start + 2100), "checking");
+  assert.equal(describeConnection(failing, start + 5000), "token");
 });
 
-test("one type failing is named", () => {
-  const lost = new ConnectionError("Home Assistant answered 404");
+// Intent: an ended sign-in offers to sign in, with no wait.
+test("an ended sign-in shows at once", () => {
+  const ended = new ConnectionError("Your sign-in has ended", "out");
 
-  const verdict = describeConnection(TYPES, { light: null, speaker: lost });
-
-  assert.equal(verdict.state, "partial");
-  assert.equal(verdict.title, "No answer for speaker");
+  assert.equal(describeConnection(link({ goodAt: start, error: ended }), start + 100), "out");
 });
 
-test("an ended sign-in is down and offers to sign in, even beside good replies", () => {
-  const ended = new ConnectionError("Your sign-in has ended", true);
+const realFetch = globalThis.fetch;
+afterEach(() => (globalThis.fetch = realFetch));
+const answer = (status, body) => (globalThis.fetch = async () => Response.json(body, { status }));
 
-  const verdict = describeConnection(TYPES, { light: null, speaker: ended });
-
-  assert.equal(verdict.state, "down");
-  assert.equal(verdict.signedOut, true);
+// Intent: the four states name which part broke, from the words the API and the page's server send.
+test("each failure is told apart", async () => {
+  const cases = [
+    [401, { detail: "Sign in first" }, "out"],
+    [502, { detail: "The home server is not answering" }, "house"],
+    [502, { detail: "Home Assistant is not answering" }, "ha"],
+    [502, { detail: "Home Assistant refused the server's token" }, "token"],
+  ];
+  for (const [status, body, fault] of cases) {
+    answer(status, body);
+    await assert.rejects(fetchHome(), { fault }, body.detail);
+  }
 });
