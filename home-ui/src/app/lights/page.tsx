@@ -5,13 +5,19 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
 import { fetchDeviceStatus, invokeCommand } from "@/lib/api"
+import type { ConnectionError } from "@/lib/connection"
+import { ConnectionWarning } from "../ConnectionWarning"
 
 export default function LightsPage() {
   const [status, setStatus] = useState<Record<string, any>>({})
   const [showRaw, setShowRaw] = useState(false)
+  const [error, setError] = useState<ConnectionError | null>(null)
 
   const refresh = () => {
-    fetchDeviceStatus("light").then(setStatus).catch(console.error)
+    fetchDeviceStatus("light").then(
+      (s) => { setStatus(s); setError(null) },
+      setError
+    )
   }
 
   useEffect(() => {
@@ -27,6 +33,10 @@ export default function LightsPage() {
           <Switch checked={showRaw} onCheckedChange={setShowRaw} />
         </div>
       </div>
+
+      {error && (
+        <ConnectionWarning title="Cannot connect" detail={error.message} signedOut={error.signedOut} />
+      )}
 
       {Object.entries(status).map(([name, state]) => (
         <Card key={name}>
@@ -46,14 +56,14 @@ export default function LightsPage() {
 
             <div className="flex gap-2">
               <Button
-                onClick={() => invokeCommand("light", "on", [name]).then(refresh)}
+                onClick={() => invokeCommand("light", "on", [name]).finally(refresh)}
                 className="w-16"
               >
                 On
               </Button>
               <Button
                 variant="outline"
-                onClick={() => invokeCommand("light", "off", [name]).then(refresh)}
+                onClick={() => invokeCommand("light", "off", [name]).finally(refresh)}
                 className="w-16"
               >
                 Off

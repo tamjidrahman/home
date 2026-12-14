@@ -1,1 +1,31 @@
 config driven React UI, fastapi API, CLI for homeassistant
+
+## Signing in
+
+home.basha.cloud asks for an Authentik sign-in. The browser only talks to the
+page's own server, which passes Authentik's signed assertion to the API. The
+API checks it and talks to Home Assistant with its own token, so no browser
+holds one. Sign out ends the Authentik session itself, so it signs out of the
+other apps behind it too.
+
+The API refuses every request without a valid signed assertion, apart from
+`/health`, so it stays shut even when the proxy in front of it asks for no
+sign-in.
+
+The deploy needs:
+
+- In Authentik, a proxy provider in "forward auth (single application)" mode
+  for `https://home.basha.cloud`, its application, and that application added
+  to the embedded outpost. Set its access token validity, which is how long a
+  sign-in lasts; a provider created through the API defaults to one hour.
+- On that application, a binding for the people or group allowed in. With no
+  binding, every Authentik account can control the home.
+- In Vault at `secret/services/home`: `homeassistant_url`, `service_token`,
+  and the provider's `authentik_client_id` and `authentik_client_secret`.
+
+Without the last two the API accepts no sign-in.
+
+## Tests
+
+    poetry install && poetry run pytest
+    cd home-ui && npm ci && npm test

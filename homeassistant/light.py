@@ -75,6 +75,20 @@ class Light(Commandable):
             "light", "turn_off", {"entity_id": self.entity_id}
         )
 
+    def set(self, brightness: int):
+        """
+        Set the brightness of the light, turning it on.
+
+        Args:
+            brightness (int): Brightness from 0 to 255.
+
+        Returns:
+            dict: The result of the turn on command.
+        """
+        return client.command_service(
+            "light", "turn_on", {"entity_id": self.entity_id, "brightness": brightness}
+        )
+
     def enable_autolights(self):
         """
         Enable autolights for this light.

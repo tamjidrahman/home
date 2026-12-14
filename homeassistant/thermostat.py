@@ -34,8 +34,9 @@ class Thermostat(Commandable):
             return raw_status
 
         status = {
-            "temperature": raw_status["attributes"]["current_temperature"],
-            "target_temperature": raw_status["attributes"]["temperature"],
+            # An unavailable thermostat reports neither.
+            "temperature": raw_status["attributes"].get("current_temperature"),
+            "target_temperature": raw_status["attributes"].get("temperature"),
             "mode": raw_status["state"],
         }
 

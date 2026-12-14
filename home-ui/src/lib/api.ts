@@ -1,14 +1,38 @@
-import { authHeaders } from "./auth";
+import { ConnectionError } from "./connection";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "https://api.basha.cloud";
+// Same origin, so the sign-in covers these calls too.
+async function request(path: string, method = "GET") {
+  let res: Response;
+  try {
+    res = await fetch(`/api/${path}`, {
+      method,
+      headers: { "X-Home-Request": "1" },
+      redirect: "manual",
+      cache: "no-store",
+    });
+  } catch {
+    throw new ConnectionError("The home server is not answering");
+  }
+
+  // Once the sign-in ends, Authentik answers with a redirect to its own page.
+  if (res.type === "opaqueredirect") {
+    throw new ConnectionError("Your sign-in has ended", true);
+  }
+  if (res.status === 401) {
+    throw new ConnectionError("The home server did not accept your sign-in", true);
+  }
+  if (!res.ok) {
+    const detail = await res.json().then((body) => body.detail, () => null);
+    throw new ConnectionError(
+      typeof detail === "string" ? detail : "The home server failed to answer"
+    );
+  }
+  return res.json();
+}
 
 export async function fetchDeviceStatus(type: string, names?: string[]) {
   const params = names?.length ? `?${type}=${names.join(",")}` : "";
-  const res = await fetch(`${API_URL}/${type}/status${params}`, {
-    headers: authHeaders(),
-  });
-  if (!res.ok) throw new Error(`Failed to fetch ${type} status`);
-  return res.json();
+  return request(`${type}/status${params}`);
 }
 
 export async function invokeCommand(
@@ -34,13 +58,7 @@ export async function invokeCommand(
     }
   }
 
-  const res = await fetch(`${API_URL}/${type}/${command}?${query.toString()}`, {
-    method: "POST",
-    headers: authHeaders(),
-  });
-
-  if (!res.ok) throw new Error(`Failed to invoke ${command}`);
-  return res.json();
+  return request(`${type}/${command}?${query.toString()}`, "POST");
 }
 export type CommandParam = {
   name: string
@@ -56,24 +74,5 @@ export type Command = {
 }
 
 export async function fetchDeviceCommands(type: string): Promise<Command[]> {
-  const res = await fetch(`${API_URL}/${type}/commands`, {
-    headers: authHeaders(),
-  })
-  if (!res.ok) return []
-  return res.json()
-}
-
-/**
- * Area / room metadata, keyed by device name -> room label.
- * Returns {} if the endpoint is unavailable so callers can fall back to the
- * humanized device name. Adjust the path/shape to match the backend if needed.
- */
-export async function fetchAreas(): Promise<Record<string, string>> {
-  try {
-    const res = await fetch(`${API_URL}/areas`, { headers: authHeaders() })
-    if (!res.ok) return {}
-    return await res.json()
-  } catch {
-    return {}
-  }
+  return request(`${type}/commands`)
 }

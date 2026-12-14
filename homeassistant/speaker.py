@@ -23,10 +23,13 @@ class Speaker(Commandable):
         if verbose:
             return raw_status
 
+        # An unavailable speaker reports no volume at all.
+        level = raw_status["attributes"].get("volume_level")
+
         status = {
             "status": raw_status["state"],
             "is_muted": raw_status["attributes"].get("is_volume_muted"),
-            "volume": raw_status["attributes"].get("volume_level") * 100,
+            "volume": None if level is None else level * 100,
             "media_title": raw_status["attributes"].get("media_title"),
             "media_artist": raw_status["attributes"].get("media_artist"),
             "media_album_name": raw_status["attributes"].get("media_album_name"),

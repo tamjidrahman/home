@@ -8,11 +8,11 @@ import {
 import { Card, CardContent } from "@/components/ui/card"
 import { Slider } from "@/components/ui/slider"
 import { invokeCommand } from "@/lib/api"
-import { areaLabel } from "@/lib/format"
+import { cap } from "@/lib/format"
 
 type SpeakerState = {
   is_muted: boolean
-  volume: number
+  volume: number | null
   image_url?: string
   media_title?: string
   media_artist?: string
@@ -24,11 +24,9 @@ type SpeakerState = {
 export function MediaPlayerControllerCard({
   state,
   refresh,
-  areas,
 }: {
   state: Record<string, SpeakerState>
   refresh: () => void
-  areas?: Record<string, string>
 }) {
   const rooms = Object.entries(state)
   const rep = Object.values(state).find((s) => s.image_url || s.media_title) || {}
@@ -111,26 +109,34 @@ export function MediaPlayerControllerCard({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
-            {rooms.map(([room, data]) => (
+            {rooms.map(([room, data]) => {
+              const unavailable = data.status === "unavailable"
+              return (
               <div key={room} className="min-w-0">
                 <div className="flex items-center justify-between mb-1.5">
                   <button
                     onClick={() => handleMute(room, !data.is_muted)}
-                    className="inline-flex items-center gap-2 text-sm font-medium cursor-pointer"
+                    disabled={unavailable}
+                    className="inline-flex items-center gap-2 text-sm font-medium cursor-pointer disabled:text-muted-foreground disabled:cursor-not-allowed"
                   >
-                    {data.is_muted ? (
+                    {data.is_muted || unavailable ? (
                       <VolumeX className="w-4 h-4 text-muted-foreground" />
                     ) : (
                       <Volume2 className="w-4 h-4 text-accent-active" />
                     )}
-                    <span>{areaLabel(areas, room)}</span>
+                    <span>{cap(room)}</span>
                   </button>
                   <span className="text-xs text-muted-foreground">
-                    {data.is_muted ? "muted" : `${data.volume}%`}
+                    {unavailable
+                      ? "unavailable"
+                      : data.is_muted
+                        ? "muted"
+                        : data.volume != null && `${Math.round(data.volume)}%`}
                   </span>
                 </div>
                 <Slider
-                  value={[data.is_muted ? 0 : (vol[room] ?? data.volume)]}
+                  value={[data.is_muted ? 0 : (vol[room] ?? data.volume ?? 0)]}
+                  disabled={unavailable}
                   min={0}
                   max={100}
                   step={1}
@@ -138,7 +144,8 @@ export function MediaPlayerControllerCard({
                   onValueCommit={(v) => handleVolume(room, v)}
                 />
               </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       </CardContent>

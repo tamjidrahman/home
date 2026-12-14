@@ -5,9 +5,9 @@ from pathlib import Path
 from typing import get_args, get_origin
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse
+import jwt
 import toml
 from starlette.middleware.base import BaseHTTPMiddleware
-from fastapi.middleware.cors import CORSMiddleware
 
 from homeassistant import client
 from homeassistant.commandable import CommandableGroup
@@ -18,36 +18,53 @@ from homeassistant.thermostat import Thermostat
 from homeassistant.vacuum import Vacuum, get_room_data
 
 
-class TokenAuthMiddleware(BaseHTTPMiddleware):
+def signed_in(assertion: str) -> bool:
+    """Whether Authentik signed this for the home application.
+
+    The API's own port and vhost ask for no sign-in, and Caddy drops the page
+    vhost's sign-in while Authentik is unhealthy, so only the signature is trusted.
+    """
+    client_id = os.getenv("AUTHENTIK_CLIENT_ID")
+    client_secret = os.getenv("AUTHENTIK_CLIENT_SECRET")
+    # HS256 needs a key of 32 bytes or more (RFC 7518), which also refuses a
+    # placeholder such as the "<no value>" a template writes for a missing field.
+    if not (assertion and client_id and client_secret and len(client_secret) >= 32):
+        return False
+    try:
+        # A proxy provider has no signing key: Authentik signs with its client secret.
+        jwt.decode(
+            assertion,
+            client_secret,
+            algorithms=["HS256"],
+            audience=client_id,
+            options={"require": ["exp", "aud"]},
+        )
+    except jwt.InvalidTokenError as error:
+        print(f"warning: refused a sign-in assertion ({error})")
+        return False
+    return True
+
+
+class SignInMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        # Schema + docs are public — /openapi.json already exposes the full
-        # surface, so locking the rendered UIs adds no security.
-        if request.url.path in ("/health", "/openapi.json", "/docs", "/redoc"):
+        # Nomad's health check has no sign-in to send. The router's own path is
+        # compared: request.url is built from the caller's Host header.
+        if request.scope["path"] == "/health":
             return await call_next(request)
 
-        auth_header = request.headers.get("Authorization", "")
-        if not auth_header.startswith("Bearer "):
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Authorization header with Bearer token required"}
-            )
-
-        # Set token for downstream use
-        token = auth_header[7:]
-        client.set_token(token)
+        if not signed_in(request.headers.get("X-authentik-jwt", "")):
+            return JSONResponse(status_code=401, content={"detail": "Sign in first"})
 
         return await call_next(request)
 
 
 app = FastAPI()
-app.add_middleware(TokenAuthMiddleware)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # Frontend URL (Next.js dev server)
-    allow_credentials=False,
-    allow_methods=["*"],  # Allow all HTTP methods (GET, POST, etc)
-    allow_headers=["*"],  # Allow all headers (e.g. Authorization, Content-Type)
-)
+app.add_middleware(SignInMiddleware)
+
+
+@app.exception_handler(client.HomeAssistantError)
+def home_assistant_error(request: Request, error: client.HomeAssistantError):
+    return JSONResponse(status_code=502, content={"detail": str(error)})
 
 
 @app.get("/health")
@@ -198,30 +215,3 @@ register_routes("vacuum", vacuums, app, param_overrides=vacuum_overrides)
 """ Doors """
 doors = [Door(d["entity_id"], lock_id=d.get("lock_id")) for d in config["doors"]]
 register_routes("door", doors, app)
-
-
-# Tell Swagger / Redoc about the bearer scheme the TokenAuthMiddleware
-# enforces, so /docs shows the Authorize button and "Try it out" sends
-# the token. The middleware still does the actual check.
-from fastapi.openapi.utils import get_openapi
-
-_PUBLIC_PATHS = {"/health", "/openapi.json", "/docs", "/redoc"}
-
-
-def custom_openapi():
-    if app.openapi_schema:
-        return app.openapi_schema
-    schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
-    schema.setdefault("components", {})["securitySchemes"] = {
-        "BearerAuth": {"type": "http", "scheme": "bearer"}
-    }
-    for path, methods in schema["paths"].items():
-        if path in _PUBLIC_PATHS:
-            continue
-        for op in methods.values():
-            op.setdefault("security", []).append({"BearerAuth": []})
-    app.openapi_schema = schema
-    return schema
-
-
-app.openapi = custom_openapi

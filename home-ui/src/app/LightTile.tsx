@@ -19,12 +19,10 @@ export function LightTile({
   name,
   state,
   refresh,
-  label,
 }: {
   name: string
   state: LightState
   refresh: () => void
-  label?: string
 }) {
   const on = state.status === "on"
   const [pending, setPending] = useState<number | null>(null)
@@ -71,7 +69,7 @@ export function LightTile({
               <LightbulbOff className="w-7 h-7 text-muted-foreground" />
             )}
           </div>
-          <div className="text-center text-sm font-medium leading-tight">{label ?? cap(name)}</div>
+          <div className="text-center text-sm font-medium leading-tight">{cap(name)}</div>
           <div className="text-xs text-muted-foreground">{on ? `${brightness}%` : "Off"}</div>
         </button>
 

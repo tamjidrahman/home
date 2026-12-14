@@ -2,10 +2,11 @@
 
 import { useEffect, useState, useCallback } from "react"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { Sun, Moon } from "lucide-react"
+import { Sun, Moon, LogOut } from "lucide-react"
 import {
-  fetchDeviceStatus, fetchDeviceCommands, fetchAreas, invokeCommand, type Command,
+  fetchDeviceStatus, fetchDeviceCommands, invokeCommand, type Command,
 } from "@/lib/api"
+import { describeConnection, ConnectionError } from "@/lib/connection"
 import { computeAlerts, type Alert } from "@/lib/alerts"
 import { SuiteSwitcher } from "./SuiteSwitcher"
 import { AlertsBell, AlertBanners } from "./Alerts"
@@ -13,7 +14,7 @@ import { ThermostatCard } from "./ThermostatCard"
 import { LightTile } from "./LightTile"
 import { MediaPlayerControllerCard } from "./MediaPlayerControllerCard"
 import { OtherDeviceCard } from "./OtherDeviceCard"
-import { TokenSettings } from "./TokenSettings"
+import { ConnectionWarning } from "./ConnectionWarning"
 import { cn } from "@/lib/utils"
 
 const ENTITY_TYPES = ["light", "speaker", "thermostat", "vacuum", "door"]
@@ -30,7 +31,7 @@ type ThemePref = "light" | "dark" | "system"
 export default function HomePage() {
   const [data, setData] = useState<Record<string, Record<string, any>>>({})
   const [commands, setCommands] = useState<Record<string, Command[]>>({})
-  const [areas, setAreas] = useState<Record<string, string>>({})
+  const [errors, setErrors] = useState<Record<string, ConnectionError | null>>({})
   const [activeTab, setActiveTab] = useState("lights")
   const [dismissed, setDismissed] = useState<string[]>([])
 
@@ -62,37 +63,43 @@ export default function HomePage() {
     try {
       const r = await fetchDeviceStatus(type)
       setData((prev) => ({ ...prev, [type]: r }))
-    } catch {
-      /* keep last good state */
+      setErrors((prev) => ({ ...prev, [type]: null }))
+    } catch (e) {
+      // Keep the last good state; the warning says it is not current.
+      setErrors((prev) => ({ ...prev, [type]: e as ConnectionError }))
     }
   }, [])
 
-  const fetchAll = useCallback(async () => {
-    const [statuses, cmds, areaMap] = await Promise.all([
-      Promise.allSettled(ENTITY_TYPES.map((t) => fetchDeviceStatus(t))),
-      Promise.allSettled(ENTITY_TYPES.map((t) => fetchDeviceCommands(t))),
-      fetchAreas(),
-    ])
-    const d: Record<string, any> = {}
-    statuses.forEach((r, i) => { if (r.status === "fulfilled") d[ENTITY_TYPES[i]] = r.value })
-    setData(d)
-    const c: Record<string, Command[]> = {}
-    cmds.forEach((r, i) => { if (r.status === "fulfilled") c[ENTITY_TYPES[i]] = r.value })
-    setCommands(c)
-    setAreas(areaMap || {})
-  }, [])
+  useEffect(() => { ENTITY_TYPES.forEach(refreshEntity) }, [refreshEntity])
 
-  useEffect(() => { fetchAll() }, [fetchAll])
+  const connection = describeConnection(ENTITY_TYPES, errors)
+  const failing = connection.state === "down" || connection.state === "partial" ? connection : null
+  const signedOut = failing?.signedOut ?? false
 
-  // Poll only the active tab's entity types every 2s.
+  // Commands are read once a type answers, so they return after an outage.
+  const answering = ENTITY_TYPES.filter((t) => errors[t] === null).join()
   useEffect(() => {
-    const types = TABS.find((t) => t.id === activeTab)?.types ?? []
+    for (const type of answering ? answering.split(",") : []) {
+      fetchDeviceCommands(type).then(
+        (c) => setCommands((prev) => ({ ...prev, [type]: c })),
+        () => {} // the status poll reports the failure
+      )
+    }
+  }, [answering])
+
+  // Poll the active tab's types every 2s. After any failure poll them all, so
+  // the warning covers what is failing now rather than only the open tab.
+  const anyFailing = failing != null
+  useEffect(() => {
+    // Only a fresh sign-in helps now, and each refused poll starts another one.
+    if (signedOut) return
+    const types = anyFailing ? ENTITY_TYPES : TABS.find((t) => t.id === activeTab)?.types ?? []
     const iv = setInterval(() => types.forEach(refreshEntity), 2000)
     return () => clearInterval(iv)
-  }, [activeTab, refreshEntity])
+  }, [activeTab, anyFailing, signedOut, refreshEntity])
 
   // ---- alerts ----
-  const alerts = computeAlerts(data, areas).filter((a) => !dismissed.includes(a.id))
+  const alerts = computeAlerts(data).filter((a) => !dismissed.includes(a.id))
   const onAlertAction = (a: Alert) => {
     if (!a.action) return
     invokeCommand(a.action.type, a.action.command, [a.action.name]).finally(() =>
@@ -111,11 +118,12 @@ export default function HomePage() {
     for (const [n, s] of Object.entries(data[t] ?? {})) others.push([t, n, s])
   }
 
+  // A dash, not a zero, for what has not been read.
   const counts: Record<string, string | number> = {
-    lights: `${lightsOn}/${Object.keys(lights).length}`,
-    thermostat: Object.keys(thermostats).length,
-    media: Object.keys(speakers).length,
-    other: others.length,
+    lights: data.light ? `${lightsOn}/${Object.keys(lights).length}` : "–",
+    thermostat: data.thermostat ? Object.keys(thermostats).length : "–",
+    media: data.speaker ? Object.keys(speakers).length : "–",
+    other: data.vacuum || data.door ? others.length : "–",
   }
 
   return (
@@ -127,16 +135,24 @@ export default function HomePage() {
           <span
             className={cn(
               "inline-flex items-center gap-1.5 h-[30px] px-3 rounded-full text-[12.5px] font-medium mr-1",
-              alerts.length ? "text-warm bg-warm/15" : "text-muted-foreground bg-muted"
+              failing || alerts.length ? "text-warm bg-warm/15" : "text-muted-foreground bg-muted"
             )}
           >
             <span
               className={cn(
                 "w-1.5 h-1.5 rounded-full",
-                alerts.length ? "bg-warm" : "bg-[oklch(0.72_0.17_150)]"
+                failing || alerts.length
+                  ? "bg-warm"
+                  : connection.state === "ok"
+                    ? "bg-[oklch(0.72_0.17_150)]"
+                    : "bg-muted-foreground"
               )}
             />
-            {alerts.length ? `${alerts.length} alert${alerts.length > 1 ? "s" : ""}` : "All systems ok"}
+            {failing
+              ? failing.state === "down" ? "Not connected" : "Partly connected"
+              : alerts.length
+                ? `${alerts.length} alert${alerts.length > 1 ? "s" : ""}`
+                : connection.state === "ok" ? "All systems ok" : "Connecting…"}
           </span>
           <AlertsBell alerts={alerts} onAction={onAlertAction} onDismiss={onDismiss} />
           <button
@@ -146,10 +162,18 @@ export default function HomePage() {
           >
             {dark ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
           </button>
-          <TokenSettings onChange={fetchAll} />
+          <a
+            href="/sign-out"
+            title="Sign out"
+            aria-label="Sign out"
+            className="w-9 h-9 rounded-[9px] border border-border bg-card grid place-items-center hover:bg-muted transition-colors"
+          >
+            <LogOut className="w-[18px] h-[18px]" />
+          </a>
         </div>
       </header>
 
+      {failing && <ConnectionWarning {...failing} />}
       <AlertBanners alerts={alerts} onAction={onAlertAction} onDismiss={onDismiss} />
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -176,7 +200,6 @@ export default function HomePage() {
                 name={name}
                 state={state}
                 refresh={() => refreshEntity("light")}
-                label={areas[name]}
               />
             ))}
           </div>
@@ -190,7 +213,6 @@ export default function HomePage() {
                 name={name}
                 state={state}
                 refresh={() => refreshEntity("thermostat")}
-                label={areas[name]}
               />
             ))}
           </div>
@@ -201,7 +223,6 @@ export default function HomePage() {
             <MediaPlayerControllerCard
               state={speakers}
               refresh={() => refreshEntity("speaker")}
-              areas={areas}
             />
           </div>
         </TabsContent>
@@ -216,7 +237,6 @@ export default function HomePage() {
                 state={state}
                 commands={commands[type] ?? []}
                 refresh={() => refreshEntity(type)}
-                areas={areas}
               />
             ))}
           </div>

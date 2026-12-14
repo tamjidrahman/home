@@ -30,15 +30,11 @@ jobs:
           VAULT_TOKEN=$(curl -sf -X POST "$VAULT_ADDR/v1/auth/jwt-forgejo/login" \
             -d "{\"role\":\"home-build\",\"jwt\":\"$ID_TOKEN\"}" | jq -r .auth.client_token)
 
-          # Two paths: shared registry PAT + home-specific build vars.
           REGISTRY_TOKEN=$(curl -sfH "X-Vault-Token: $VAULT_TOKEN" \
             "$VAULT_ADDR/v1/secret/data/ci/forgejo-registry/tamjid" | jq -r .data.data.token)
-          NEXT_PUBLIC_API_URL=$(curl -sfH "X-Vault-Token: $VAULT_TOKEN" \
-            "$VAULT_ADDR/v1/secret/data/ci/home" | jq -r .data.data.next_public_api_url)
 
           echo "::add-mask::$REGISTRY_TOKEN"
           echo "REGISTRY_TOKEN=$REGISTRY_TOKEN" >> $GITHUB_ENV
-          echo "NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL" >> $GITHUB_ENV
 
       - name: Log in to Forgejo container registry
         run: |
@@ -52,13 +48,10 @@ jobs:
             -f Dockerfile .
 
       - name: Build home-ui image
-        # NEXT_PUBLIC_API_URL is browser-reachable, baked into the JS
-        # bundle at build time, not a runtime env var.
         run: |
           docker build \
             -t git.basha.cloud/tamjid/home-ui:$TAG \
             -t git.basha.cloud/tamjid/home-ui:latest \
-            --build-arg NEXT_PUBLIC_API_URL="$NEXT_PUBLIC_API_URL" \
             -f home-ui/Dockerfile \
             home-ui
 

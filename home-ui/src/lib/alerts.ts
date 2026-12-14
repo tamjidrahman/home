@@ -23,12 +23,8 @@ export type Alert = {
  * Severity drives presentation: "warn" alerts surface as banners, everything
  * shows in the bell. Extend here as new conditions are needed.
  */
-export function computeAlerts(
-  data: Record<string, Record<string, any>>,
-  areas?: Record<string, string>
-): Alert[] {
+export function computeAlerts(data: Record<string, Record<string, any>>): Alert[] {
   const alerts: Alert[] = [];
-  const label = (name: string) => (areas && areas[name]) || cap(name);
 
   // Door locks — only doors that report a lock_status (have a lock configured).
   for (const [name, d] of Object.entries(data.door ?? {})) {
@@ -38,7 +34,7 @@ export function computeAlerts(
         id: `${name}:unlocked`,
         severity: "warn",
         icon: "unlock",
-        title: `${label(name)} is unlocked`,
+        title: `${cap(name)} is unlocked`,
       });
     }
   }
@@ -52,7 +48,7 @@ export function computeAlerts(
           id: `${name}:battery`,
           severity: "info",
           icon: "battery",
-          title: `${label(name)} battery low`,
+          title: `${cap(name)} battery low`,
           detail: `${battery}% remaining`,
         });
       }

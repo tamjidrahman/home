@@ -20,12 +20,10 @@ export function ThermostatCard({
   name,
   state,
   refresh,
-  label,
 }: {
   name: string
   state: ThermostatState
   refresh: () => void
-  label?: string
 }) {
   const [pending, setPending] = useState<number | null>(null)
 
@@ -33,7 +31,9 @@ export function ThermostatCard({
     if (pending != null && state.target_temperature === pending) setPending(null)
   }, [state.target_temperature, pending])
 
-  const displayed = pending ?? state.target_temperature ?? MIN_TEMP
+  const target = pending ?? state.target_temperature
+  // The slider needs a position even when there is no target to show.
+  const displayed = target ?? MIN_TEMP
 
   const commit = (value: number[]) => {
     const temperature = value[0]
@@ -47,7 +47,7 @@ export function ThermostatCard({
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2">
             <Thermometer className="w-5 h-5 text-muted-foreground" />
-            <span className="font-medium">{label ?? cap(name)}</span>
+            <span className="font-medium">{cap(name)}</span>
           </div>
           {state.mode && (
             <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -66,7 +66,7 @@ export function ThermostatCard({
           </div>
           <div className="text-right">
             <div className="text-4xl font-semibold leading-none tracking-tight text-accent-active">
-              {displayed}
+              {target ?? "–"}
               <span className="text-xl text-muted-foreground">°</span>
             </div>
             <div className="text-xs text-muted-foreground mt-1.5">target</div>
