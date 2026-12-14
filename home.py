@@ -12,7 +12,8 @@ from homeassistant.speaker import Speaker, SpeakerGroup
 from homeassistant.thermostat import Thermostat
 from homeassistant.vacuum import Vacuum
 
-app = typer.Typer()
+# Typer's tracebacks print local variables, among them the Home Assistant token.
+app = typer.Typer(pretty_exceptions_show_locals=False)
 
 
 def cli_wrapper(func):

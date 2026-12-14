@@ -56,14 +56,14 @@ export default function LightsPage() {
 
             <div className="flex gap-2">
               <Button
-                onClick={() => invokeCommand("light", "on", [name]).then(refresh)}
+                onClick={() => invokeCommand("light", "on", [name]).finally(refresh)}
                 className="w-16"
               >
                 On
               </Button>
               <Button
                 variant="outline"
-                onClick={() => invokeCommand("light", "off", [name]).then(refresh)}
+                onClick={() => invokeCommand("light", "off", [name]).finally(refresh)}
                 className="w-16"
               >
                 Off

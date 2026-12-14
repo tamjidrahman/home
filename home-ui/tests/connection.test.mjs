@@ -5,7 +5,7 @@ import { ConnectionError, describeConnection } from "../src/lib/connection.ts";
 
 const TYPES = ["light", "speaker"];
 
-// Intent: "a plain warning when it cannot connect", never "All systems ok" without a good reply.
+// Intent: a page that cannot connect says so, never "All systems ok" without a good reply.
 test("ok only after every type has answered well", () => {
   assert.equal(describeConnection(TYPES, {}).state, "connecting");
   assert.equal(describeConnection(TYPES, { light: null }).state, "connecting");

@@ -21,7 +21,7 @@ after(() => api.close());
 const params = (...path) => ({ params: Promise.resolve({ path }) });
 const from = (url, init) => new Request(`https://home.example${url}`, init);
 
-// Intent: "once logged in, can use a server token": the API needs the sign-in's assertion.
+// Intent: the API accepts only a signed-in request, so the sign-in's assertion must reach it.
 test("passes the sign-in assertion and nothing else of the browser's", async () => {
   const reply = await route.GET(
     from("/api/light/status?light=office", {

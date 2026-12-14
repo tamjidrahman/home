@@ -27,6 +27,7 @@ class HomeAssistant:
         self.calls = []
         self.reject = False
         self.down = False
+        self.unavailable = False
 
     def __call__(self):
         @all_requests
@@ -41,6 +42,9 @@ class HomeAssistant:
                 return response(401, "401: Unauthorized", request=request)
             if request.method == "POST":
                 return response(200, [], request=request)
+            if self.unavailable:
+                # An unavailable entity keeps its name and loses its readings.
+                return response(200, {"state": "unavailable", "attributes": {"friendly_name": "Thermostat"}}, request=request)
             return response(200, state(url.path.removeprefix("/api/states/")), request=request)
 
         return HTTMock(handle)
@@ -83,7 +87,7 @@ def sign_in(secret=CLIENT_SECRET, audience=CLIENT_ID, expires_in=3600):
     return {"X-authentik-jwt": jwt.encode(claims, secret, algorithm="HS256")}
 
 
-# Intent: "allow login through authentik. once logged in, can use a server token."
+# Intent: a signed-in person controls the home with the token the server keeps.
 def test_a_sign_in_reads_with_the_server_token(ha):
     reply = http.get("/light/status?light=office", headers=sign_in())
 
@@ -92,7 +96,7 @@ def test_a_sign_in_reads_with_the_server_token(ha):
     assert {token for _, _, token, _ in ha.calls} == {SERVER_TOKEN}
 
 
-# Intent: the same words; only a sign-in may use the server token.
+# Intent: only a sign-in may use the server token.
 @pytest.mark.parametrize(
     "headers",
     [
@@ -136,14 +140,27 @@ def test_health_answers_without_a_sign_in(ha):
     assert ha.calls == []
 
 
-def test_no_sign_in_is_accepted_until_authentik_is_configured(ha, monkeypatch):
-    monkeypatch.delenv("AUTHENTIK_CLIENT_SECRET")
+@pytest.mark.parametrize("name", ["AUTHENTIK_CLIENT_ID", "AUTHENTIK_CLIENT_SECRET"])
+def test_no_sign_in_is_accepted_until_authentik_is_configured(ha, monkeypatch, name):
+    monkeypatch.delenv(name)
 
     assert http.get("/light/status", headers=sign_in()).status_code == 401
     assert ha.calls == []
 
 
-# Intent (SCR-32): a clear refusal for a bad token, readable by a browser.
+# Intent: the same. A Nomad template writes "<no value>" for a missing Vault
+# field, a key anyone can read in its documentation.
+def test_a_placeholder_secret_signs_nothing(ha, monkeypatch):
+    monkeypatch.setenv("AUTHENTIK_CLIENT_ID", "<no value>")
+    monkeypatch.setenv("AUTHENTIK_CLIENT_SECRET", "<no value>")
+
+    reply = http.get("/light/status", headers=sign_in(secret="<no value>", audience="<no value>"))
+
+    assert reply.status_code == 401
+    assert ha.calls == []
+
+
+# Intent: a refused token is named, in an answer a browser can read.
 def test_a_rejected_server_token_is_named(ha):
     ha.reject = True
 
@@ -154,7 +171,7 @@ def test_a_rejected_server_token_is_named(ha):
     assert reply.headers["access-control-allow-origin"] == "*"
 
 
-# Intent: "a plain warning when it cannot connect" needs the API to say so.
+# Intent: the page can only warn that it cannot connect if the API says why.
 def test_an_unreachable_home_assistant_is_named(ha):
     ha.down = True
 
@@ -164,7 +181,7 @@ def test_an_unreachable_home_assistant_is_named(ha):
     assert reply.json() == {"detail": "Home Assistant is not answering"}
 
 
-# Intent (SCR-32): survive an unavailable speaker.
+# Intent: one unavailable device must not fail the status of the others.
 def test_an_unavailable_speaker_does_not_fail_the_others(ha):
     reply = http.get("/speaker/status", headers=sign_in())
 
@@ -175,7 +192,7 @@ def test_an_unavailable_speaker_does_not_fail_the_others(ha):
     assert speakers["kitchen"]["volume"] is None
 
 
-# Intent (SCR-32): the page's brightness call, which the live API lacked.
+# Intent: the page's brightness slider reaches the light.
 def test_brightness_reaches_home_assistant(ha):
     reply = http.post("/light/set?light=office&brightness=128", headers=sign_in())
 
@@ -183,3 +200,13 @@ def test_brightness_reaches_home_assistant(ha):
     assert ha.calls == [
         ("POST", "/api/services/light/turn_on", SERVER_TOKEN, {"entity_id": "light.office", "brightness": 128})
     ]
+
+
+# Intent: one unavailable device must not fail its status.
+def test_an_unavailable_thermostat_is_reported(ha):
+    ha.unavailable = True
+
+    reply = http.get("/thermostat/status", headers=sign_in())
+
+    assert reply.status_code == 200
+    assert reply.json()["thermostat"] == {"temperature": None, "target_temperature": None, "mode": "unavailable"}

@@ -15,7 +15,10 @@ The deploy needs:
 
 - In Authentik, a proxy provider in "forward auth (single application)" mode
   for `https://home.basha.cloud`, its application, and that application added
-  to the embedded outpost.
+  to the embedded outpost. Set its access token validity, which is how long a
+  sign-in lasts; a provider created through the API defaults to one hour.
+- On that application, a binding for the people or group allowed in. With no
+  binding, every Authentik account can control the home.
 - In Vault at `secret/services/home`: `homeassistant_url`, `service_token`,
   and the provider's `authentik_client_id` and `authentik_client_secret`.
 

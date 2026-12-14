@@ -27,7 +27,9 @@ def signed_in(assertion: str) -> bool:
     """
     client_id = os.getenv("AUTHENTIK_CLIENT_ID")
     client_secret = os.getenv("AUTHENTIK_CLIENT_SECRET")
-    if not (assertion and client_id and client_secret):
+    # HS256 needs a key of 32 bytes or more (RFC 7518), which also refuses a
+    # placeholder such as the "<no value>" a template writes for a missing field.
+    if not (assertion and client_id and client_secret and len(client_secret) >= 32):
         return False
     try:
         # A proxy provider has no signing key: Authentik signs with its client secret.

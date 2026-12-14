@@ -31,7 +31,9 @@ export function ThermostatCard({
     if (pending != null && state.target_temperature === pending) setPending(null)
   }, [state.target_temperature, pending])
 
-  const displayed = pending ?? state.target_temperature ?? MIN_TEMP
+  const target = pending ?? state.target_temperature
+  // The slider needs a position even when there is no target to show.
+  const displayed = target ?? MIN_TEMP
 
   const commit = (value: number[]) => {
     const temperature = value[0]
@@ -64,7 +66,7 @@ export function ThermostatCard({
           </div>
           <div className="text-right">
             <div className="text-4xl font-semibold leading-none tracking-tight text-accent-active">
-              {displayed}
+              {target ?? "–"}
               <span className="text-xl text-muted-foreground">°</span>
             </div>
             <div className="text-xs text-muted-foreground mt-1.5">target</div>

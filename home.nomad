@@ -73,8 +73,8 @@ job "home" {
 {{ with secret "secret/data/services/home" }}
 HOMEASSISTANT_URL={{ .Data.data.homeassistant_url }}
 SERVICE_HOMEASSISTANT_TOKEN={{ .Data.data.service_token }}
-AUTHENTIK_CLIENT_ID={{ .Data.data.authentik_client_id }}
-AUTHENTIK_CLIENT_SECRET={{ .Data.data.authentik_client_secret }}
+{{ with .Data.data.authentik_client_id }}AUTHENTIK_CLIENT_ID={{ . }}{{ end }}
+{{ with .Data.data.authentik_client_secret }}AUTHENTIK_CLIENT_SECRET={{ . }}{{ end }}
 {{ end }}
 EOF
         destination = "secrets/env"
