@@ -4,6 +4,11 @@ from homeassistant import client
 from homeassistant.commandable import Commandable
 
 
+# Home Assistant also says "unavailable" for a sensor that has dropped out and
+# "unknown" for one with no value yet, so only its own two words are a reading.
+SENSOR_STATES = {"on": "open", "off": "closed"}
+
+
 class Door(Commandable):
     def __init__(self, entity_id: str, lock_id: Optional[str] = None):
         self._entity_id = entity_id
@@ -26,10 +31,11 @@ class Door(Commandable):
             return raw_status
 
         status = {
-            "state": "closed" if raw_status["state"] == "off" else "open",
+            "state": SENSOR_STATES.get(raw_status["state"], "unavailable"),
         }
 
         if self.lock_id:
-            status["lock_status"] = raw_status["lock_status"]["state"]
+            lock = raw_status["lock_status"]["state"]
+            status["lock_status"] = "unavailable" if lock == "unknown" else lock
 
         return status

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Wind, Lock, Unlock, Cpu } from "lucide-react"
+import { Wind, Lock, Unlock, CircleHelp, Cpu } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { invokeCommand, type Command } from "@/lib/api"
 import { cap } from "@/lib/format"
@@ -28,8 +28,11 @@ export function OtherDeviceCard({
 
   const stateText = String(state?.state ?? state?.status ?? "")
   const battery = state?.battery ?? state?.battery_level
-  const locked = stateText.toLowerCase() === "locked"
-  const DeviceIcon = type === "door" ? (locked ? Lock : Unlock) : type === "vacuum" ? Wind : Cpu
+  const lock = state?.lock_status
+  // The padlock speaks for the lock; a door without one has only its own state.
+  const secured = lock ?? stateText
+  const DoorIcon = secured === "locked" ? Lock : secured === "unavailable" ? CircleHelp : Unlock
+  const DeviceIcon = type === "door" ? DoorIcon : type === "vacuum" ? Wind : Cpu
 
   const cmds = commands.filter((c) => c.name !== "status")
   const multiParamOf = (c: Command) => c.params?.find((p) => p.choices && p.multi)
@@ -47,7 +50,11 @@ export function OtherDeviceCard({
   const openMulti = cmds.find((c) => c.name === openCmd)
   const openMultiParam = openMulti ? multiParamOf(openMulti) : undefined
 
-  const detail = [stateText && cap(stateText), battery != null && `${battery}% battery`]
+  const detail = [
+    stateText && cap(stateText),
+    lock === "unavailable" && "Lock unavailable",
+    battery != null && `${battery}% battery`,
+  ]
     .filter(Boolean)
     .join(" · ")
 
