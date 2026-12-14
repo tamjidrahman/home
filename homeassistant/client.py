@@ -5,8 +5,8 @@ from requests import RequestException, Session
 
 URL = os.getenv("HOMEASSISTANT_URL", "http://homeassistant.local:8123") + "/api"
 
-# Reused so a read does not look the name up again: one page poll is dozens of
-# reads, and the house's DNS server refuses a machine that asks too often.
+# Reused so a request does not look the name up again: the page reads every 2
+# seconds, and the house's DNS server refuses a machine that asks too often.
 session = Session()
 
 

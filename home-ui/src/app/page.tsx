@@ -21,7 +21,7 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"]
 
 export default function HomePage() {
-  const { home, connection, goodAt, failed, run } = useHome()
+  const { home, connection, goodAt, failed, run, retry } = useHome()
   const [tab, setTab] = useState<Tab>("lights")
 
   // A fault greys what was last read and stops presses that could not arrive.
@@ -43,7 +43,7 @@ export default function HomePage() {
     <main className="wrap">
       <Header connection={connection} failed={failed.size > 0} />
 
-      {stale && <ConnectionBanner fault={connection} goodAt={goodAt} />}
+      {stale && <ConnectionBanner fault={connection} goodAt={goodAt} retry={retry} />}
       {unlocked.length === 0 && <SilentBanner devices={silent} />}
       {unlocked.map((a) => <AlertBanner key={a.id} title={a.title} silent={silent} />)}
 

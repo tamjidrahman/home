@@ -25,7 +25,9 @@ const FAULTS: Record<Fault, { title: string; detail: string; action: string }> =
   },
 }
 
-export function ConnectionBanner({ fault, goodAt }: { fault: Fault; goodAt: number | null }) {
+type ConnectionProps = { fault: Fault; goodAt: number | null; retry: () => void }
+
+export function ConnectionBanner({ fault, goodAt, retry }: ConnectionProps) {
   const { title, detail, action } = FAULTS[fault]
   return (
     <div className="banner top" role="alert">
@@ -40,8 +42,11 @@ export function ConnectionBanner({ fault, goodAt }: { fault: Fault; goodAt: numb
           </p>
         )}
       </div>
-      {/* A full load is also what sends an ended sign-in to the sign-in page. */}
-      <button type="button" className="btn" onClick={() => window.location.reload()}>{action}</button>
+      {/* Only a full load reaches the sign-in page. For any other fault it could
+          swap the last known state for the browser's own error page. */}
+      <button type="button" className="btn" onClick={fault === "out" ? () => window.location.reload() : retry}>
+        {action}
+      </button>
     </div>
   )
 }

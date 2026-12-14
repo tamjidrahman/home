@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { fetchHome, invokeCommand } from "./api"
 import { ConnectionError, describeConnection, type Link } from "./connection"
 import type { HomeData, Kind } from "./home"
-import { settle, withChanges, type Change } from "./changes"
+import { hold, settle, withChanges, type Change } from "./changes"
 
 const POLL_MS = 2000
 const FAILED_MS = 4000
@@ -70,7 +70,7 @@ export function useHome() {
 
   const run = useCallback((control: string, commands: Command[], kind: Kind, names: string[], set: Change["set"] | null) => {
     const id = ++nextId.current
-    if (set) setChanges((held) => [...held, { id, control, kind, names, set }])
+    if (set) setChanges((held) => hold(held, names.map((name) => ({ id, kind, name, set }))))
     setFailed((f) => Object.fromEntries(Object.entries(f).filter(([key]) => key !== control)))
     Promise.all(commands.map((c) => invokeCommand(...c))).then(
       () => setChanges((held) => held.map((c) => (c.id === id ? { ...c, doneAt: Date.now() } : c))),
@@ -93,6 +93,7 @@ export function useHome() {
     goodAt: link.goodAt,
     failed: new Set(recent),
     run,
+    retry: read,
   }
 }
 

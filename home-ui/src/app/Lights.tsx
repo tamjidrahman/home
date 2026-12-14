@@ -13,14 +13,17 @@ const DRAG_PX = 8
 function LightTile({ name, light, run, failed, disabled }: { name: string; light: Light } & ControlProps) {
   // The brightness being dragged or keyed, before it is sent.
   const [draft, setDraft] = useState<number | null>(null)
-  const press = useRef<{ x: number; from: number; width: number } | null>(null)
+  const press = useRef<{ x: number; from: number | null; width: number } | null>(null)
   const dragged = useRef(false)
 
   const control = `light:${name}`
   const dead = silent(light.status)
+  // Home Assistant gives an off light no level, so one just tapped on has none
+  // until the next reading. Dimming waits for it rather than start from 0.
+  const unknown = light.status === "on" && light.brightness === null
   const pct = draft ?? (light.status === "on" ? percent(light.brightness) : 0)
   const on = pct > 0 || (draft === null && light.status === "on")
-  const words = dead ? "Not answering" : failed.has(control) ? DIDNT : on ? `${pct}%` : "Off"
+  const words = dead ? "Not answering" : failed.has(control) ? DIDNT : unknown && draft === null ? "On" : on ? `${pct}%` : "Off"
 
   const toggle = () => {
     const command = light.status === "on" ? "off" : "on"
@@ -35,13 +38,14 @@ function LightTile({ name, light, run, failed, disabled }: { name: string; light
 
   const down = (e: PointerEvent<HTMLButtonElement>) => {
     dragged.current = false
-    press.current = { x: e.clientX, from: pct, width: e.currentTarget.getBoundingClientRect().width }
+    press.current = { x: e.clientX, from: unknown ? null : pct, width: e.currentTarget.getBoundingClientRect().width }
   }
   const move = (e: PointerEvent<HTMLButtonElement>) => {
     const start = press.current
     if (!start || (!dragged.current && Math.abs(e.clientX - start.x) < DRAG_PX)) return
     if (!dragged.current) e.currentTarget.setPointerCapture(e.pointerId)
     dragged.current = true
+    if (start.from === null) return
     setDraft(Math.round(Math.max(0, Math.min(100, start.from + ((e.clientX - start.x) / start.width) * 100))))
   }
   const up = () => {
@@ -57,6 +61,7 @@ function LightTile({ name, light, run, failed, disabled }: { name: string; light
     const step = e.key === "ArrowRight" ? 5 : e.key === "ArrowLeft" ? -5 : 0
     if (!step) return
     e.preventDefault()
+    if (unknown && draft === null) return
     setDraft(Math.max(0, Math.min(100, pct + step)))
   }
   // Sent on release, so holding an arrow down is one command.
@@ -73,7 +78,12 @@ function LightTile({ name, light, run, failed, disabled }: { name: string; light
       aria-label={`${cap(name)} light, ${words}`}
       aria-description="Left and right arrows dim"
       disabled={disabled || dead}
-      onClick={() => !dragged.current && toggle()}
+      onClick={(e) => {
+        // The click that ends a drag is ignored. A key's click counts no presses,
+        // so it is never that one.
+        if (e.detail === 0 || !dragged.current) toggle()
+        dragged.current = false
+      }}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}

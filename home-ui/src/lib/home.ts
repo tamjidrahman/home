@@ -38,8 +38,7 @@ export const rawBrightness = (pct: number) => Math.round((pct / 100) * 255);
 
 /**
  * Who a music command goes to: one speaker for each group, so a group does not
- * skip once per member. The groups that are playing; when none is, the paused
- * ones; otherwise every group.
+ * skip once per member.
  */
 export function musicTargets(speakers: Record<string, Speaker>) {
   const groups = new Map<string, string[]>();
@@ -47,17 +46,12 @@ export function musicTargets(speakers: Record<string, Speaker>) {
     if (silent(speaker.status)) continue;
     groups.set(speaker.group, [...(groups.get(speaker.group) ?? []), name]);
   }
-  const all = [...groups.entries()];
-  const inState = (state: string) => all.filter(([, members]) => members.some((m) => speakers[m].status === state));
-  const playing = inState("playing");
-  const paused = inState("paused");
-  const chosen = playing.length ? playing : paused.length ? paused : all;
   return {
-    playing: playing.length > 0,
+    playing: Object.values(speakers).some((speaker) => speaker.status === "playing"),
     // Home Assistant passes a command on to the leader from any member, so a
     // member stands in for a leader that is not in the device list.
-    leaders: chosen.map(([leader, members]) => (members.includes(leader) ? leader : members[0])),
-    members: chosen.flatMap(([, members]) => members),
+    leaders: [...groups].map(([leader, members]) => (members.includes(leader) ? leader : members[0])),
+    members: [...groups.values()].flat(),
   };
 }
 

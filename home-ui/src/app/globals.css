@@ -217,8 +217,13 @@
     color: var(--muted);
     filter: grayscale(1);
   }
-  .panel.stale :disabled {
+  /* A tile is what carries the last reading, so it is not faded as well. */
+  .panel.stale :disabled:not(.tile) {
     opacity: 0.7;
+  }
+  /* A lighter level keeps the words on it at AA once both are grey. */
+  .panel.stale .tile::before {
+    opacity: 0.6;
   }
 
   .section {
