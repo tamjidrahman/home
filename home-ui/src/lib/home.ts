@@ -33,6 +33,13 @@ export type Kind = keyof HomeData;
 // Home Assistant's two words for a device it has no reading from.
 export const silent = (state: string) => state === "unavailable" || state === "unknown";
 
+/** A door's row. A lock's reading is stated as the present one only while it is fresh. */
+export function doorWords({ state, lock_status }: Door, fresh: boolean) {
+  if (lock_status === undefined) return cap(state);
+  const lock = silent(lock_status) ? "lock unavailable" : lock_status;
+  return fresh ? `${cap(state)}, ${lock}` : `Last read: ${state}, ${lock}`;
+}
+
 export const percent = (brightness: number | null) => Math.round(((brightness ?? 0) / 255) * 100);
 export const rawBrightness = (pct: number) => Math.round((pct / 100) * 255);
 

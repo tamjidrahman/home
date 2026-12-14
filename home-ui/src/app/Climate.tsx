@@ -37,7 +37,7 @@ export function Climate({ thermostats, run, failed, disabled }: { thermostats: R
           <b>{dead ? "Not answering" : doing(state)}</b>
           <span className="sub">
             {failed.has("thermostat") ? DIDNT : dead ? "" : to}
-            {/* The page sets one temperature, which this mode refuses. */}
+            {/* One temperature cannot say which end of the range to move. */}
             {range && !failed.has("thermostat") && <><br />Set the range in Home Assistant</>}
           </span>
         </div>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { musicTargets, silentDevices } from "../src/lib/home.ts";
+import { doorWords, musicTargets, silentDevices } from "../src/lib/home.ts";
 
 const speaker = (status, group) => ({ status, group, volume: 28, is_muted: false });
 // The house's four speakers: three playing as one group, the office apart.
@@ -50,4 +50,13 @@ test("only the devices without a reading are named", () => {
     { label: "Office light", word: "not answering" },
     { label: "Back Door lock", word: "unavailable" },
   ]);
+});
+
+// Intent: the user's ask that an old "locked" reading is never shown as current.
+test("a lock reading that is not fresh is worded as the last one read", () => {
+  const door = { state: "closed", lock_status: "locked" };
+
+  assert.equal(doorWords(door, true), "Closed, locked");
+  assert.equal(doorWords(door, false), "Last read: closed, locked");
+  assert.equal(doorWords({ state: "closed", lock_status: "unavailable" }, true), "Closed, lock unavailable");
 });

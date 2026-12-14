@@ -34,7 +34,8 @@ name up on every read.
 The page reads every device with one request, `GET /home`, which the API answers
 from one Home Assistant read. It asks every 2 seconds while it is on screen. It
 can be added to a phone's home screen. It keeps no copy of what the devices
-said, so it needs the house to answer.
+said, so it needs the house to answer. When its latest answer is no longer
+fresh, a door with a lock reads "Last read:" and drops the closed padlock.
 
 ## Tests
 

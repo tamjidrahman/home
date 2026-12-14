@@ -20,7 +20,9 @@ export function useHome() {
   const [now, setNow] = useState(0)
   const [changes, setChanges] = useState<Change[]>([])
   const [failed, setFailed] = useState<Record<string, number>>({})
+  const [away, setAway] = useState(false)
   const reading = useRef(false)
+  const timesHidden = useRef(0)
   const signedOut = useRef(false)
   const nextId = useRef(0)
 
@@ -29,8 +31,11 @@ export function useHome() {
     if (reading.current || signedOut.current || document.hidden) return
     reading.current = true
     const readAt = Date.now()
+    const hiddenBefore = timesHidden.current
     try {
       const home = await fetchHome()
+      // A hidden page can be suspended, so this answer may be hours old.
+      if (timesHidden.current !== hiddenBefore) return
       const at = Date.now()
       setData(home)
       setLink({ since: at, goodAt: at, error: null })
@@ -50,7 +55,12 @@ export function useHome() {
     let poll: ReturnType<typeof setInterval> | undefined
     const watch = () => {
       clearInterval(poll)
-      if (document.hidden) return
+      // Drawn on the way out, so that the frame shown on return makes no claim about now.
+      setAway(document.hidden)
+      if (document.hidden) {
+        timesHidden.current++
+        return
+      }
       const at = Date.now()
       // Time spent hidden is not the house being silent.
       setLink((l) => ({ ...l, since: at, error: l.error?.fault === "out" ? l.error : null }))
@@ -87,9 +97,12 @@ export function useHome() {
 
   const recent = Object.keys(failed).filter((key) => now - failed[key] < FAILED_MS)
 
+  const connection = now ? describeConnection(link, now) : ("connecting" as const)
+
   return {
     home: data && withChanges(data, changes),
-    connection: now ? describeConnection(link, now) : ("connecting" as const),
+    connection,
+    fresh: !away && connection === "ok",
     goodAt: link.goodAt,
     failed: new Set(recent),
     run,

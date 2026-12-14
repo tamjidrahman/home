@@ -3,24 +3,25 @@
 import { useState } from "react"
 import { CircleHelp, DoorClosed, DoorOpen, Lock, LockOpen } from "lucide-react"
 import { cap } from "@/lib/format"
-import { silent, type Door, type Vacuum as VacuumState } from "@/lib/home"
+import { doorWords, silent, type Door, type Vacuum as VacuumState } from "@/lib/home"
 import { DIDNT, type ControlProps } from "./props"
 
-function doorIcon({ state, lock_status }: Door) {
-  // A padlock only for a door that has a lock.
-  if (lock_status !== undefined) return lock_status === "locked" ? Lock : silent(lock_status) ? CircleHelp : LockOpen
+function doorIcon({ state, lock_status }: Door, fresh: boolean) {
+  // A padlock only for a door that has a lock, and a closed one only for a fresh reading.
+  if (lock_status !== undefined) {
+    if (silent(lock_status) || (lock_status === "locked" && !fresh)) return CircleHelp
+    return lock_status === "locked" ? Lock : LockOpen
+  }
   return silent(state) ? CircleHelp : state === "open" ? DoorOpen : DoorClosed
 }
 
-export function Doors({ doors }: { doors: Record<string, Door> }) {
+export function Doors({ doors, fresh }: { doors: Record<string, Door>; fresh: boolean }) {
   return (
     <section className="box" aria-label="Doors">
       {Object.entries(doors).map(([name, door]) => {
-        const Icon = doorIcon(door)
+        const Icon = doorIcon(door, fresh)
         const lock = door.lock_status
-        const words = lock === undefined
-          ? cap(door.state)
-          : `${cap(door.state)}, ${silent(lock) ? "lock unavailable" : lock}`
+        const words = doorWords(door, fresh)
         return (
           <div className="line" key={name}>
             <Icon aria-hidden="true" />
@@ -81,7 +82,7 @@ export function Vacuum({ vacuums, run, failed, disabled }: { vacuums: Record<str
                   disabled={off}
                   onClick={() => setPicked((p) => (p.includes(room) ? p.filter((r) => r !== room) : [...p, room]))}
                 >
-                  {room}
+                  {cap(room)}
                 </button>
               ))}
             </div>
