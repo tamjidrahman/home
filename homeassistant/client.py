@@ -1,9 +1,13 @@
 import os
 from typing import Any
 
-from requests import RequestException, request
+from requests import RequestException, Session
 
 URL = os.getenv("HOMEASSISTANT_URL", "http://homeassistant.local:8123") + "/api"
+
+# Reused so a read does not look the name up again: one page poll is dozens of
+# reads, and the house's DNS server refuses a machine that asks too often.
+session = Session()
 
 
 class HomeAssistantError(Exception):
@@ -18,7 +22,7 @@ def _call(method: str, path: str, data: dict | None = None) -> Any:
 
     headers = {"Authorization": f"Bearer {token}"}
     try:
-        response = request(method, f"{URL}{path}", headers=headers, json=data, timeout=10)
+        response = session.request(method, f"{URL}{path}", headers=headers, json=data, timeout=10)
     except RequestException as error:
         raise HomeAssistantError("Home Assistant is not answering") from error
 
