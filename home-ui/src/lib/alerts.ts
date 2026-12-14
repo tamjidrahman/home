@@ -8,8 +8,6 @@ export type Alert = {
   icon: "unlock" | "unavailable" | "battery";
   title: string;
   detail?: string;
-  // An optional one-tap remediation, dispatched via invokeCommand(type, command, [name]).
-  action?: { label: string; type: string; command: string; name: string };
 };
 
 /**
@@ -17,12 +15,11 @@ export type Alert = {
  *
  * `data` is keyed by entity type, e.g. { door: { front_door: {...} }, vacuum: {...} }.
  * Rules:
- *   - any lock with no reading   -> info  (bell only)
- *   - any other lock not locked  -> warn  (rendered as a banner + bell)
- *   - any device battery <= 20%  -> info  (bell only)
+ *   - any lock with no reading   -> info
+ *   - any other lock not locked  -> warn
+ *   - any device battery <= 20%  -> info
  *
- * Severity drives presentation: "warn" alerts surface as banners, everything
- * shows in the bell. Extend here as new conditions are needed.
+ * The page shows a banner for "warn" only.
  */
 export function computeAlerts(data: Record<string, Record<string, any>>): Alert[] {
   const alerts: Alert[] = [];

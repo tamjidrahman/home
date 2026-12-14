@@ -22,7 +22,11 @@ async function forward(request: Request, { params }: { params: Promise<{ path: s
     });
     return new Response(reply.body, {
       status: reply.status,
-      headers: { "content-type": reply.headers.get("content-type") ?? "text/plain" },
+      headers: {
+        "content-type": reply.headers.get("content-type") ?? "text/plain",
+        // No copy of what the devices said is kept anywhere.
+        "cache-control": "no-store",
+      },
     });
   } catch {
     return Response.json({ detail: "The home server is not answering" }, { status: 502 });

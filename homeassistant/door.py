@@ -30,12 +30,15 @@ class Door(Commandable):
         if verbose:
             return raw_status
 
+        return self._reading(raw_status, raw_status.get("lock_status"))
+
+    def _reading(self, raw_status: dict, lock_status: Optional[dict] = None) -> dict:
         status = {
             "state": SENSOR_STATES.get(raw_status["state"], "unavailable"),
         }
 
         if self.lock_id:
-            lock = raw_status["lock_status"]["state"]
+            lock = lock_status["state"]
             status["lock_status"] = "unavailable" if lock == "unknown" else lock
 
         return status

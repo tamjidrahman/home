@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { musicTargets, silentDevices } from "../src/lib/home.ts";
+
+const speaker = (status, group) => ({ status, group, volume: 28, is_muted: false });
+// The house's four speakers: three playing as one group, the office apart.
+const speakers = {
+  living_room: speaker("playing", "living_room"),
+  dining_room: speaker("playing", "living_room"),
+  kitchen: speaker("playing", "living_room"),
+  office: speaker("idle", "office"),
+};
+
+// Intent: music commands go once per speaker group, so a group skips one song, not three.
+test("a group gets one command, at its leader", () => {
+  assert.deepEqual(musicTargets(speakers), {
+    playing: true,
+    leaders: ["living_room"],
+    members: ["living_room", "dining_room", "kitchen"],
+  });
+});
+
+// Intent: the same, when the leader is a speaker the page does not list or cannot reach.
+test("a member stands in for a leader that cannot take the command", () => {
+  const away = { ...speakers, living_room: speaker("unavailable", "living_room") };
+
+  assert.deepEqual(musicTargets(away).leaders, ["dining_room"]);
+});
+
+// Intent: the pause button follows the speakers' real state.
+test("with nothing playing, play goes to the paused group", () => {
+  const paused = { kitchen: speaker("paused", "kitchen"), office: speaker("idle", "office") };
+
+  assert.deepEqual(musicTargets(paused), { playing: false, leaders: ["kitchen"], members: ["kitchen"] });
+});
+
+// Intent: one silent device never hides another; a door or lock with no reading is unavailable.
+test("only the devices without a reading are named", () => {
+  const home = {
+    light: { office: { status: "unavailable" }, kitchen: { status: "on" } },
+    speaker: { office: speaker("idle", "office") },
+    thermostat: { thermostat: { mode: "heat" } },
+    vacuum: { "vacuum.x40_ultra": { status: "docked" } },
+    door: { back_door: { state: "closed", lock_status: "unavailable" }, front_door: { state: "closed" } },
+  };
+
+  assert.deepEqual(silentDevices(home), [
+    { label: "Office light", word: "not answering" },
+    { label: "Back Door lock", word: "unavailable" },
+  ]);
+});

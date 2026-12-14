@@ -43,11 +43,10 @@ class Vacuum(Commandable):
         if verbose:
             return raw_status
 
-        status = {
-            "status": raw_status["state"],
-        }
+        return self._reading(raw_status)
 
-        return status
+    def _reading(self, raw_status: dict) -> dict:
+        return {"status": raw_status["state"]}
 
     def start(self):
         """Start the vacuum."""

@@ -33,11 +33,12 @@ class Thermostat(Commandable):
         if verbose:
             return raw_status
 
-        status = {
+        return self._reading(raw_status)
+
+    def _reading(self, raw_status: dict) -> dict:
+        return {
             # An unavailable thermostat reports neither.
             "temperature": raw_status["attributes"].get("current_temperature"),
             "target_temperature": raw_status["attributes"].get("temperature"),
             "mode": raw_status["state"],
         }
-
-        return status

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import jwt
 import pytest
+import toml
 from fastapi.routing import APIRoute
 from httmock import HTTMock, all_requests, response
 from requests.exceptions import ConnectionError
@@ -21,6 +22,16 @@ CLIENT_SECRET = "home-client-secret-" + "x" * 48
 os.environ["HOME_CONFIG_PATH"] = str(Path(__file__).parent.parent / "config.toml")
 os.environ["HOMEASSISTANT_URL"] = "http://ha.test"
 
+# Every entity Home Assistant lists for the house, as the device list names them.
+CONFIG = toml.load(os.environ["HOME_CONFIG_PATH"])
+ENTITIES = [
+    *(light[key] for light in CONFIG["lights"] for key in ("entity_id", "automation")),
+    *(speaker["entity_id"] for speaker in CONFIG["speakers"]),
+    CONFIG["thermostat"]["entity_id"],
+    CONFIG["vacuum"]["entity_id"],
+    *(door[key] for door in CONFIG["doors"] for key in ("entity_id", "lock_id") if key in door),
+]
+
 
 class HomeAssistant:
     def __init__(self):
@@ -28,6 +39,8 @@ class HomeAssistant:
         self.reject = False
         self.down = False
         self.no_reading = None
+        # What differs from state() for one entity; None leaves it out of the list.
+        self.changed = {}
 
     def __call__(self):
         @all_requests
@@ -42,13 +55,19 @@ class HomeAssistant:
                 return response(401, "401: Unauthorized", request=request)
             if request.method == "POST":
                 return response(200, [], request=request)
+            if url.path == "/api/states":
+                listed = [e for e in dict.fromkeys(ENTITIES) if self.changed.get(e, {}) is not None]
+                return response(200, [{"entity_id": e, **self.read(e)} for e in listed], request=request)
             entity_id = url.path.removeprefix("/api/states/")
-            if self.no_reading:
-                # Such an entity keeps its name and loses its readings.
-                return response(200, {"state": self.no_reading, "attributes": {"friendly_name": entity_id}}, request=request)
-            return response(200, state(entity_id), request=request)
+            return response(200, self.read(entity_id), request=request)
 
         return HTTMock(handle)
+
+    def read(self, entity_id):
+        if self.no_reading:
+            # Such an entity keeps its name and loses its readings.
+            return {"state": self.no_reading, "attributes": {"friendly_name": entity_id}}
+        return self.changed.get(entity_id) or state(entity_id)
 
 
 def state(entity_id):
@@ -246,3 +265,88 @@ def test_a_door_and_lock_with_a_reading_keep_it(ha):
         "back_door": {"state": "open", "lock_status": "unlocked"},
         "front_door": {"state": "closed"},
     }
+
+
+# Intent: the page reads the whole home with one Home Assistant request.
+def test_the_home_is_one_read(ha):
+    reply = http.get("/home", headers=sign_in())
+
+    assert reply.status_code == 200
+    assert [(method, path) for method, path, _, _ in ha.calls] == [("GET", "/api/states")]
+    home = reply.json()
+    assert {kind: len(devices) for kind, devices in home.items()} == {
+        "light": 6, "speaker": 4, "thermostat": 1, "vacuum": 1, "door": 2
+    }
+    assert home["light"]["office"]["brightness"] == 120
+    assert home["door"] == {
+        "back_door": {"state": "open", "lock_status": "unlocked"},
+        "front_door": {"state": "closed"},
+    }
+
+
+# Intent: one silent device never hides another, whether Home Assistant lists it
+# as unavailable or no longer lists it at all.
+def test_a_missing_device_hides_no_other(ha):
+    ha.changed = {"light.office": None, "lock.aqara_smart_lock_u200_lock": None}
+
+    reply = http.get("/home", headers=sign_in())
+
+    assert reply.status_code == 200
+    home = reply.json()
+    assert home["light"]["office"]["status"] == "unavailable"
+    assert home["light"]["kitchen"]["status"] == "on"
+    assert home["door"]["back_door"] == {"state": "open", "lock_status": "unavailable"}
+    assert home["speaker"]["office"]["volume"] == 10
+
+
+# Intent: a door or lock with no reading is unavailable, never open or unlocked.
+@pytest.mark.parametrize("word", ["unavailable", "unknown"])
+def test_the_home_reads_no_reading_as_unavailable(ha, word):
+    ha.no_reading = word
+
+    reply = http.get("/home", headers=sign_in())
+
+    assert reply.json()["door"] == {
+        "back_door": {"state": "unavailable", "lock_status": "unavailable"},
+        "front_door": {"state": "unavailable"},
+    }
+
+
+# Intent: volumes are whole numbers, and music is sent once per speaker group,
+# so each speaker says which group it is in.
+def test_speakers_say_their_group_and_a_whole_volume(ha):
+    grouped = {
+        "state": "playing",
+        "attributes": {
+            "volume_level": 0.28,
+            "group_members": ["media_player.kitchen", "media_player.living_room"],
+        },
+    }
+    ha.changed = {"media_player.kitchen": grouped, "media_player.living_room": grouped}
+
+    speakers = http.get("/home", headers=sign_in()).json()["speaker"]
+
+    assert speakers["living_room"]["group"] == speakers["kitchen"]["group"] == "kitchen"
+    assert speakers["office"]["group"] == "office"
+    assert json.dumps(speakers["kitchen"]["volume"]) == "28"
+
+
+# Intent: in heat-and-cool mode the page shows the low and the high.
+def test_a_heat_and_cool_thermostat_reports_its_range(ha):
+    ha.changed = {
+        "climate.nest_learning_thermostat_4th_gen_thermostat": {
+            "state": "heat_cool",
+            "attributes": {
+                "current_temperature": 71,
+                "temperature": None,
+                "target_temp_low": 68,
+                "target_temp_high": 75,
+                "hvac_action": "idle",
+            },
+        }
+    }
+
+    thermostat = http.get("/home", headers=sign_in()).json()["thermostat"]["thermostat"]
+
+    assert (thermostat["target_temperature_low"], thermostat["target_temperature_high"]) == (68, 75)
+    assert thermostat["action"] == "idle"

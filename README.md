@@ -29,6 +29,13 @@ Home Assistant's address is set in `home.nomad`. Keep it `https://`: an
 `http://` request is redirected and its connection closed, so the API looks the
 name up on every read.
 
+## The page
+
+The page reads every device with one request, `GET /home`, which the API answers
+from one Home Assistant read. It asks every 2 seconds while it is on screen. It
+can be added to a phone's home screen. It keeps no copy of what the devices
+said, so it needs the house to answer.
+
 ## Tests
 
     poetry install && poetry run pytest
