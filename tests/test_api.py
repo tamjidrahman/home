@@ -27,7 +27,7 @@ class HomeAssistant:
         self.calls = []
         self.reject = False
         self.down = False
-        self.unavailable = False
+        self.no_reading = None
 
     def __call__(self):
         @all_requests
@@ -42,10 +42,11 @@ class HomeAssistant:
                 return response(401, "401: Unauthorized", request=request)
             if request.method == "POST":
                 return response(200, [], request=request)
-            if self.unavailable:
-                # An unavailable entity keeps its name and loses its readings.
-                return response(200, {"state": "unavailable", "attributes": {"friendly_name": "Thermostat"}}, request=request)
-            return response(200, state(url.path.removeprefix("/api/states/")), request=request)
+            entity_id = url.path.removeprefix("/api/states/")
+            if self.no_reading:
+                # Such an entity keeps its name and loses its readings.
+                return response(200, {"state": self.no_reading, "attributes": {"friendly_name": entity_id}}, request=request)
+            return response(200, state(entity_id), request=request)
 
         return HTTMock(handle)
 
@@ -56,6 +57,10 @@ def state(entity_id):
         if name == "office":
             return {"state": "idle", "attributes": {"volume_level": 0.1, "is_volume_muted": False}}
         return {"state": "unavailable", "attributes": {"friendly_name": name}}
+    if domain == "binary_sensor":
+        return {"state": "on" if name == "back_door_sensor" else "off", "attributes": {"device_class": "door"}}
+    if domain == "lock":
+        return {"state": "unlocked", "attributes": {}}
     return {"state": "on", "attributes": {"brightness": 120}}
 
 
@@ -212,9 +217,32 @@ def test_brightness_reaches_home_assistant(ha):
 
 # Intent: one unavailable device must not fail its status.
 def test_an_unavailable_thermostat_is_reported(ha):
-    ha.unavailable = True
+    ha.no_reading = "unavailable"
 
     reply = http.get("/thermostat/status", headers=sign_in())
 
     assert reply.status_code == 200
     assert reply.json()["thermostat"] == {"temperature": None, "target_temperature": None, "mode": "unavailable"}
+
+
+# Intent: a door or lock with no reading is unavailable, never open or unlocked.
+@pytest.mark.parametrize("word", ["unavailable", "unknown"])
+def test_a_door_and_lock_with_no_reading_are_unavailable(ha, word):
+    ha.no_reading = word
+
+    reply = http.get("/door/status", headers=sign_in())
+
+    assert reply.json() == {
+        "back_door": {"state": "unavailable", "lock_status": "unavailable"},
+        "front_door": {"state": "unavailable"},
+    }
+
+
+# Intent: only a missing reading is unavailable; an open door or lock still says so.
+def test_a_door_and_lock_with_a_reading_keep_it(ha):
+    reply = http.get("/door/status", headers=sign_in())
+
+    assert reply.json() == {
+        "back_door": {"state": "open", "lock_status": "unlocked"},
+        "front_door": {"state": "closed"},
+    }

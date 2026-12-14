@@ -1,11 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import { Bell, Unlock, BatteryLow, X } from "lucide-react"
+import { Bell, Unlock, CircleHelp, BatteryLow, X } from "lucide-react"
 import type { Alert } from "@/lib/alerts"
 import { cn } from "@/lib/utils"
 
-const ICONS: Record<string, typeof Bell> = { unlock: Unlock, battery: BatteryLow }
+const ICONS: Record<string, typeof Bell> = { unlock: Unlock, unavailable: CircleHelp, battery: BatteryLow }
 
 type Handlers = {
   alerts: Alert[]
