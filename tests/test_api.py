@@ -140,6 +140,15 @@ def test_health_answers_without_a_sign_in(ha):
     assert ha.calls == []
 
 
+# Intent: only a sign-in may use the server token, whatever host the caller names.
+# A server may build the request's address from that header.
+def test_a_crafted_host_header_is_refused(ha):
+    reply = http.post("/light/on?light=office", headers={"Host": "x/health?"})
+
+    assert reply.status_code == 401
+    assert ha.calls == []
+
+
 @pytest.mark.parametrize("name", ["AUTHENTIK_CLIENT_ID", "AUTHENTIK_CLIENT_SECRET"])
 def test_no_sign_in_is_accepted_until_authentik_is_configured(ha, monkeypatch, name):
     monkeypatch.delenv(name)
@@ -160,15 +169,14 @@ def test_a_placeholder_secret_signs_nothing(ha, monkeypatch):
     assert ha.calls == []
 
 
-# Intent: a refused token is named, in an answer a browser can read.
+# Intent: a refused token is named.
 def test_a_rejected_server_token_is_named(ha):
     ha.reject = True
 
-    reply = http.get("/light/status", headers={**sign_in(), "Origin": "https://home.basha.cloud"})
+    reply = http.get("/light/status", headers=sign_in())
 
     assert reply.status_code == 502
     assert reply.json() == {"detail": "Home Assistant refused the server's token"}
-    assert reply.headers["access-control-allow-origin"] == "*"
 
 
 # Intent: the page can only warn that it cannot connect if the API says why.

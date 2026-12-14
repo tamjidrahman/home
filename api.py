@@ -8,7 +8,6 @@ from fastapi.responses import JSONResponse
 import jwt
 import toml
 from starlette.middleware.base import BaseHTTPMiddleware
-from fastapi.middleware.cors import CORSMiddleware
 
 from homeassistant import client
 from homeassistant.commandable import CommandableGroup
@@ -48,8 +47,9 @@ def signed_in(assertion: str) -> bool:
 
 class SignInMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        # Nomad's health check has no sign-in to send.
-        if request.url.path == "/health":
+        # Nomad's health check has no sign-in to send. The router's own path is
+        # compared: request.url is built from the caller's Host header.
+        if request.scope["path"] == "/health":
             return await call_next(request)
 
         if not signed_in(request.headers.get("X-authentik-jwt", "")):
@@ -60,13 +60,6 @@ class SignInMiddleware(BaseHTTPMiddleware):
 
 app = FastAPI()
 app.add_middleware(SignInMiddleware)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # Frontend URL (Next.js dev server)
-    allow_credentials=False,
-    allow_methods=["*"],  # Allow all HTTP methods (GET, POST, etc)
-    allow_headers=["*"],  # Allow all headers (e.g. Content-Type)
-)
 
 
 @app.exception_handler(client.HomeAssistantError)
