@@ -11,11 +11,12 @@
 # The page passes Authentik's signed assertion to the API, which checks it
 # and then talks to Home Assistant with its own token.
 #
-# Secrets (HOMEASSISTANT_URL, SERVICE_HOMEASSISTANT_TOKEN and the Authentik
-# provider's AUTHENTIK_CLIENT_ID and AUTHENTIK_CLIENT_SECRET) come from
-# Vault at `secret/services/home` via workload identity — see the
-# `identity` + `vault` + `template` blocks on the api task below.
+# Secrets (SERVICE_HOMEASSISTANT_TOKEN and the Authentik provider's
+# AUTHENTIK_CLIENT_ID and AUTHENTIK_CLIENT_SECRET) come from Vault at
+# `secret/services/home` via workload identity — see the `identity` +
+# `vault` + `template` blocks on the api task below.
 # CI no longer passes them as `-var`.
+# Home Assistant's address is not a secret and is set in that template.
 #
 # config.toml is baked into the home-api image by Dockerfile (COPY), so
 # no host file or template needed at runtime.
@@ -71,10 +72,13 @@ job "home" {
 
       # Pull the env from Vault at task start; written to secrets/env
       # (private to the task), exposed as process env via env=true.
+      # The address must be https: Caddy answers http with a redirect and closes
+      # the connection, so every read would look the name up again until Pi-hole
+      # rate-limits the API.
       template {
         data = <<EOF
 {{ with secret "secret/data/services/home" }}
-HOMEASSISTANT_URL={{ .Data.data.homeassistant_url }}
+HOMEASSISTANT_URL=https://homeassistant.basha.cloud
 SERVICE_HOMEASSISTANT_TOKEN={{ .Data.data.service_token }}
 {{ with .Data.data.authentik_client_id }}AUTHENTIK_CLIENT_ID={{ . }}{{ end }}
 {{ with .Data.data.authentik_client_secret }}AUTHENTIK_CLIENT_SECRET={{ . }}{{ end }}

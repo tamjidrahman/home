@@ -20,10 +20,14 @@ The deploy needs:
   sign-in lasts; a provider created through the API defaults to one hour.
 - On that application, a binding for the people or group allowed in. With no
   binding, every Authentik account can control the home.
-- In Vault at `secret/services/home`: `homeassistant_url`, `service_token`,
-  and the provider's `authentik_client_id` and `authentik_client_secret`.
+- In Vault at `secret/services/home`: `service_token`, and the provider's
+  `authentik_client_id` and `authentik_client_secret`.
 
 Without the last two the API accepts no sign-in.
+
+Home Assistant's address is set in `home.nomad`. Keep it `https://`: an
+`http://` request is redirected and its connection closed, so the API looks the
+name up on every read.
 
 ## Tests
 
