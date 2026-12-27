@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import type { FloorPlan as Plan, Point } from './api';
 import { GUTTER, pretty, useTheme, useWide } from './theme';
+import { TITLE_BAR } from './TitleBar';
 import { tapFeedback, Txt } from './ui';
 
 // The gap between rooms stands in for a wall.
@@ -82,7 +83,7 @@ export function FloorPlan({
   const wide = useWide();
   const insets = useSafeAreaInsets();
   const [available, setAvailable] = useState(window.width - GUTTER * 2);
-  const scale = Math.min(available / plan.width, Math.max(MIN_HEIGHT, window.height - insets.top - insets.bottom - (wide ? WIDE_CHROME : CHROME)) / plan.height);
+  const scale = Math.min(available / plan.width, Math.max(MIN_HEIGHT, window.height - TITLE_BAR - insets.top - insets.bottom - (wide ? WIDE_CHROME : CHROME)) / plan.height);
   const width = plan.width * scale;
   const height = plan.height * scale;
   // A clean of the whole house names no rooms.

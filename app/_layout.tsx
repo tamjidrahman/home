@@ -13,6 +13,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { HomeProvider, useHome } from '../src/home';
 import { useShortcuts } from '../src/shortcuts';
 import { useTheme } from '../src/theme';
+import { TitleBar } from '../src/TitleBar';
 
 function Navigator() {
   const theme = useTheme();
@@ -49,6 +50,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <StatusBar style="auto" />
+        <TitleBar />
         <HomeProvider>
           <Navigator />
         </HomeProvider>

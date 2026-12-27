@@ -10,7 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "basha", "width": 1040, "height": 760, "minWidth": 380, "minHeight": 560 }],
+    "windows": [{ "title": "basha", "width": 1040, "height": 760, "minWidth": 380, "minHeight": 560, "titleBarStyle": "Overlay", "hiddenTitle": true }],
     "security": {
       "dangerousDisableAssetCspModification": ["style-src"],
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://homeassistant.basha.cloud; connect-src 'self' ipc: http://ipc.localhost"
