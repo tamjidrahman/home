@@ -1,8 +1,8 @@
-import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState } from 'react-native';
 import { fetchHome, invoke, silent, type Command, type Home, type Kind } from './api';
 import { endSession, fetchAccount, redeem, restore, SignedOutError } from './auth';
+import { failureFeedback } from './haptics';
 import { pretty } from './theme';
 
 const POLL_MS = 2000;
@@ -176,7 +176,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
       if (results.some((r) => r.status === 'rejected')) {
         setChanges((prev) => prev.filter((c) => c.id !== id));
         setFailure(`Couldn't update ${what}.`);
-        if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        failureFeedback();
         return;
       }
       const doneAt = Date.now();

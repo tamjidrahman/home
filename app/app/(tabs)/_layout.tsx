@@ -2,10 +2,11 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, Tabs } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { tapFeedback } from '../../src/haptics';
 import { useHome } from '../../src/home';
 import { Logo } from '../../src/Logo';
 import { font, RADIUS, useTheme, useWide } from '../../src/theme';
-import { tapFeedback, Txt, UpdateDot, type IconName } from '../../src/ui';
+import { Txt, UpdateDot, type IconName } from '../../src/ui';
 import { useUpdate } from '../../src/update';
 
 // Ionicons has no vacuum, so that tab names no icon and gets one from another set.
@@ -91,6 +92,7 @@ export default function TabsLayout() {
           <Tabs.Screen
             key={name}
             name={name}
+            listeners={{ tabPress: tapFeedback }}
             options={{
               title,
               tabBarIcon: ({ focused }) => {

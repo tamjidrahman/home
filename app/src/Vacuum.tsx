@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { fetchFloorPlan, silent, type Command, type FloorPlan as FloorPlanState, type Vacuum as VacuumState } from './api';
 import { FloorPlan } from './FloorPlan';
+import { tapFeedback } from './haptics';
 import { useHome } from './home';
 import { pretty, RADIUS, useTheme, useWide } from './theme';
-import { Button, SilentRow, tapFeedback, Txt } from './ui';
+import { Button, SilentRow, Txt } from './ui';
 
 export function vacuumWords(status: string): string {
   if (silent(status)) return 'Not answering';

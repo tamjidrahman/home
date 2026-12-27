@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { router, usePathname } from 'expo-router';
 import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type TextProps } from 'react-native';
@@ -7,6 +6,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { dropFeedback, pressFeedback, slideFeedback, switchFeedback, tapFeedback } from './haptics';
 import { useHome, useWarning } from './home';
 import { font, GUTTER, lightInk, lightPaper, RADIUS, useTheme, useWide } from './theme';
 import { useUpdate } from './update';
@@ -15,10 +15,6 @@ const WARMTH_TRACK = 12;
 const WARMTH_THUMB = 24;
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
-
-export function tapFeedback() {
-  if (Platform.OS !== 'web') Haptics.selectionAsync();
-}
 
 const variants = StyleSheet.create({
   title: { fontFamily: font.bold, fontSize: 36, lineHeight: 42, letterSpacing: -0.7 },
@@ -61,7 +57,7 @@ export function IconButton({
       accessibilityLabel={label}
       disabled={disabled}
       onPress={() => {
-        tapFeedback();
+        (look === 'primary' ? pressFeedback : tapFeedback)();
         onPress();
       }}
       style={({ pressed }) => ({
@@ -116,7 +112,7 @@ export function Button({
       accessibilityRole="button"
       disabled={disabled || busy}
       onPress={() => {
-        tapFeedback();
+        (primary ? pressFeedback : tapFeedback)();
         onPress();
       }}
       style={({ pressed }) => [
@@ -150,7 +146,7 @@ export function Toggle({
       accessibilityState={{ checked: value }}
       aria-checked={value}
       onPress={() => {
-        tapFeedback();
+        switchFeedback(!value);
         onChange(!value);
       }}
       style={({ pressed }) => [
@@ -171,6 +167,7 @@ function useSlide({
   max,
   step,
   by,
+  notch,
   enabled,
   onCommit,
 }: {
@@ -180,6 +177,8 @@ function useSlide({
   /** What a drag rounds to, and how far an arrow key goes. */
   step: number;
   by: number;
+  /** How far apart the ticks felt during a drag are. */
+  notch: number;
   enabled: boolean;
   onCommit: (value: number) => void;
 }) {
@@ -201,12 +200,14 @@ function useSlide({
       setDrag(start.current);
     })
     .onUpdate((e) => {
-      latest.current = clamp(start.current + (e.translationX / width) * (max - min));
+      const next = clamp(start.current + (e.translationX / width) * (max - min));
+      slideFeedback(latest.current, next, { min, max, notch });
+      latest.current = next;
       setDrag(latest.current);
     })
     .onEnd(() => {
       if (latest.current === start.current) return;
-      tapFeedback();
+      dropFeedback();
       onCommit(latest.current);
     })
     .onFinalize(() => setDrag(null));
@@ -314,12 +315,13 @@ export function LevelRow({
     max: 100,
     step: 1,
     by: 5,
+    notch: 5,
     enabled: level !== null,
     onCommit,
   });
   const toggle = () => {
     if (!onToggle) return;
-    tapFeedback();
+    switchFeedback(!active);
     onToggle();
   };
   const tap = Gesture.Tap().enabled(!!onToggle).runOnJS(true).onEnd((_, success) => {
@@ -404,7 +406,7 @@ export function WarmthRow({
 }) {
   const theme = useTheme();
   const value = kelvin ?? (min + max) / 2;
-  const { drag, pan, clamp, onLayout, keys } = useSlide({ value, min, max, step: 50, by: 100, enabled: true, onCommit });
+  const { drag, pan, clamp, onLayout, keys } = useSlide({ value, min, max, step: 50, by: 100, notch: 250, enabled: true, onCommit });
   const shown = Math.min(max, Math.max(min, drag ?? value));
   const known = drag !== null || kelvin !== null;
   const words = known ? `${Math.round(shown / 50) * 50} K` : 'Not known';

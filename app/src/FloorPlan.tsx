@@ -4,9 +4,10 @@ import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import type { FloorPlan as Plan, Point } from './api';
+import { tapFeedback } from './haptics';
 import { GUTTER, pretty, useTheme, useWide } from './theme';
 import { TITLE_BAR } from './TitleBar';
-import { tapFeedback, Txt } from './ui';
+import { Txt } from './ui';
 
 // The gap between rooms stands in for a wall.
 const WALL = 4;
