@@ -27,7 +27,7 @@
         # After package-lock.json changes, build once and copy the hash it reports.
         npmDeps = pkgs.fetchNpmDeps {
           src = ./.;
-          hash = "sha256-O6IlcTb2tsLO2eArU9Tj0LAv/5Qp38ZvV5EVbC/clfY=";
+          hash = "sha256-CtS2SxTZ9sKdGMme/QSpz41BUeQrTTuPBw6IodW9BpM=";
         };
         nativeBuildInputs = with pkgs; [ cargo-tauri.hook nodejs_24 npmHooks.npmConfigHook pkg-config wrapGAppsHook3 ];
         buildInputs = libraries;

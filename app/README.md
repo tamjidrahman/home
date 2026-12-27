@@ -71,6 +71,17 @@ Built from this folder by `Dockerfile` on each deploy, which also runs `npm run 
 Authentik signs people in before the page loads, and `server/server.mjs` speaks to
 home-api for it, so the page holds no token.
 
+## Updates
+
+A push to `main` that changes the app publishes a new Mac version as a GitHub release
+(`.github/workflows/mac.yml`), numbered 1.0.N. An installed app looks there when it opens
+and every 6 hours, and offers it in Settings. home.basha.cloud offers to reload when it
+has been deployed anew. A phone will get its updates from TestFlight.
+
+The app installs only what is signed with the owner's key, `~/.tauri/basha.key`, which
+GitHub has as two secrets. Without that key and its password no installed app can be
+updated, only installed again. A `npm run desktop:build` on a Mac calls itself 1.0.0.
+
 ## Layout
 
 - `src/auth.ts`: the Authentik sign-in, and renewing it.
@@ -79,6 +90,7 @@ home-api for it, so the page holds no token.
 - `src/FloorPlan.tsx`: the vacuum's map, which is also how rooms are picked.
 - `src/desktop.web.ts`: what the page asks of the Rust shell; `desktop.ts` is its
   stand-in on a phone.
+- `src/update.web.ts` and `src-tauri/src/update.rs`: looking for a newer version, and moving to it.
 - `src/page.ts`: whether this is home.basha.cloud.
 - `src/shortcuts.web.ts`: Command and comma (Control elsewhere) for Settings, Escape to close it.
 - `src-tauri/src/`: `sign_in.rs` signs in through the browser, `secrets.rs` keeps the tokens.
