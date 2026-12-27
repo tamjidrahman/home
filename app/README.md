@@ -25,8 +25,6 @@ Still open:
 
 - Check that the `home-mobile` application in Authentik is bound to the same
   people as the home page. With no binding, every Authentik account gets in.
-- The `home` repo's old "Deploy to AWS App Runner" workflow on GitHub still
-  runs on each push to `main`. Decide whether to remove it.
 
 Decided:
 
