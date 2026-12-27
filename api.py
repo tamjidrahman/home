@@ -22,7 +22,7 @@ from homeassistant.door import Door
 from homeassistant.floorplan import floor_plan
 from homeassistant.house import read_house
 from homeassistant.light import Light, LightGroup
-from homeassistant.speaker import NotPlayableError, Speaker, SpeakerGroup
+from homeassistant.speaker import NotPlayableError, QueueChangedError, Speaker, SpeakerGroup
 from homeassistant.thermostat import Thermostat
 from homeassistant.vacuum import Vacuum, get_room_data
 
@@ -187,6 +187,11 @@ def not_playable(request: Request, error: NotPlayableError):
     return JSONResponse(status_code=422, content={"detail": str(error)})
 
 
+@app.exception_handler(QueueChangedError)
+def queue_changed(request: Request, error: QueueChangedError):
+    return JSONResponse(status_code=409, content={"detail": str(error)})
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -333,6 +338,15 @@ register_routes("speaker", speakers, app)
 def music_search(query: Annotated[str, Query(min_length=1, max_length=100)]):
     """Songs, albums and playlists on Spotify, for a speaker's play_spotify."""
     return spotify.search(query)
+
+
+@app.get("/music/queue", tags=["music"])
+def music_queue(speaker: str):
+    """What plays next on a speaker's group. Ask the one that leads it."""
+    device = next((device for device in speakers if device.name == speaker), None)
+    if device is None:
+        raise HTTPException(status_code=404, detail="No such speaker")
+    return device._upcoming(limit=100)
 
 
 """ Thermostat """

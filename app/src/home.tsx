@@ -33,8 +33,8 @@ type HomeContext = {
   failure: string | null;
   signIn: (code: string, verifier: string) => Promise<void>;
   signOut: () => Promise<void>;
-  // `what` completes "Couldn't update …".
-  run: (what: string, commands: Command[], change?: { kind: Kind; names: string[]; set: Settings }) => Promise<void>;
+  // Says whether it worked. `what` completes "Couldn't update …".
+  run: (what: string, commands: Command[], change?: { kind: Kind; names: string[]; set: Settings }) => Promise<boolean>;
 };
 
 const Context = createContext<HomeContext | null>(null);
@@ -177,10 +177,11 @@ export function HomeProvider({ children }: { children: ReactNode }) {
         setChanges((prev) => prev.filter((c) => c.id !== id));
         setFailure(`Couldn't update ${what}.`);
         failureFeedback();
-        return;
+        return false;
       }
       const doneAt = Date.now();
       setChanges((prev) => prev.map((c) => (c.id === id ? { ...c, doneAt } : c)));
+      return true;
     },
     [],
   );

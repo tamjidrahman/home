@@ -4,7 +4,7 @@ from homeassistant import client
 from homeassistant.adaptive_lighting import AdaptiveLighting
 from homeassistant.door import Door
 from homeassistant.light import Light
-from homeassistant.speaker import Speaker
+from homeassistant.speaker import Speaker, queue_position
 from homeassistant.thermostat import Thermostat
 from homeassistant.vacuum import Vacuum
 
@@ -42,6 +42,9 @@ def read_house(
             **device._reading(reading),
             "group": members[0].removeprefix("media_player."),
             "artwork": reading["attributes"].get("entity_picture"),
+            "queue_position": queue_position(reading),
+            "queue_size": reading["attributes"].get("queue_size"),
+            "shuffle": reading["attributes"].get("shuffle"),
         }
 
     def thermostat(device):

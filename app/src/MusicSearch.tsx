@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { musicGroups, musicTargets, searchMusic, type Found, type Pick, type Speaker } from './api';
+import { searchMusic, type Found, type Group, type Pick } from './api';
 import { tapFeedback } from './haptics';
 import { useHome } from './home';
-import { font, pretty, RADIUS, useTheme } from './theme';
-import { IconButton, SectionHeading, Txt } from './ui';
+import { font, RADIUS, useTheme } from './theme';
+import { Button, IconButton, SectionHeading, Txt } from './ui';
 
 // Lets a word be finished before it is looked up.
 const TYPING_MS = 350;
@@ -40,40 +40,91 @@ export function SearchBox({ value, onChange }: { value: string; onChange: (value
   );
 }
 
-function PickRow({ pick, onPress }: { pick: Pick; onPress: () => void }) {
+type Added = 'sending' | 'added';
+
+/** Tapped, it plays now. The button beside it opens the ways to queue it. */
+function PickRow({
+  pick,
+  added,
+  onPlay,
+  onQueue,
+}: {
+  pick: Pick;
+  added?: Added;
+  onPlay: () => void;
+  /** Missing when there is no queue to join. */
+  onQueue?: (enqueue: 'next' | 'add') => void;
+}) {
   const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  const queue = (enqueue: 'next' | 'add') => {
+    setOpen(false);
+    onQueue?.(enqueue);
+  };
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Play ${pick.title}${pick.by && ` by ${pick.by}`}`}
-      onPress={() => {
-        tapFeedback();
-        onPress();
-      }}
-      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.track : 'transparent' }]}
-    >
-      {pick.picture ? (
-        <Image source={{ uri: pick.picture }} style={styles.picture} accessibilityIgnoresInvertColors />
-      ) : (
-        <View style={[styles.picture, styles.noPicture, { backgroundColor: theme.card }]}>
-          <Ionicons name="musical-notes-outline" size={22} color={theme.muted} />
+    <View>
+      <View style={styles.row}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Play ${pick.title}${pick.by && ` by ${pick.by}`}`}
+          onPress={() => {
+            tapFeedback();
+            onPlay();
+          }}
+          style={({ pressed }) => [styles.pick, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          {pick.picture ? (
+            <Image source={{ uri: pick.picture }} style={styles.picture} accessibilityIgnoresInvertColors />
+          ) : (
+            <View style={[styles.picture, styles.noPicture, { backgroundColor: theme.card }]}>
+              <Ionicons name="musical-notes-outline" size={22} color={theme.muted} />
+            </View>
+          )}
+          <View style={{ flex: 1 }}>
+            <Txt numberOfLines={1}>{pick.title}</Txt>
+            {(added === 'added' || pick.by !== '') && (
+              <Txt variant="detail" numberOfLines={1} accessibilityLiveRegion="polite">{added === 'added' ? 'Added to the queue' : pick.by}</Txt>
+            )}
+          </View>
+        </Pressable>
+        {onQueue && (
+          <IconButton
+            icon={open ? 'close' : added === 'added' ? 'checkmark' : 'add'}
+            label={open ? 'Close' : `Queue ${pick.title}`}
+            size={24}
+            disabled={added === 'sending'}
+            onPress={() => setOpen(!open)}
+          />
+        )}
+      </View>
+      {open && (
+        <View style={styles.ways}>
+          <View style={{ flex: 1 }}><Button label="Play next" onPress={() => queue('next')} /></View>
+          <View style={{ flex: 1 }}><Button label="Add to queue" onPress={() => queue('add')} /></View>
         </View>
       )}
-      <View style={{ flex: 1 }}>
-        <Txt numberOfLines={1}>{pick.title}</Txt>
-        {pick.by !== '' && <Txt variant="detail" numberOfLines={1}>{pick.by}</Txt>}
-      </View>
-    </Pressable>
+    </View>
   );
 }
 
-/** What Spotify has for some words, and where to play it. */
-export function MusicSearch({ query, speakers, onPicked }: { query: string; speakers: Record<string, Speaker>; onPicked: () => void }) {
+/** What Spotify has for some words, to play or queue on one group of speakers. */
+export function MusicSearch({
+  query,
+  group,
+  queueing,
+  onPicked,
+}: {
+  query: string;
+  group: Group;
+  /** Whether the group is playing from its queue, so that there is one to join. */
+  queueing: boolean;
+  onPicked: () => void;
+}) {
   const theme = useTheme();
   const { run } = useHome();
   const [found, setFound] = useState<Found | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [added, setAdded] = useState<Record<string, Added>>({});
 
   useEffect(() => {
     let stale = false;
@@ -92,69 +143,48 @@ export function MusicSearch({ query, speakers, onPicked }: { query: string; spea
     };
   }, [query]);
 
-  // One group only: two that each start the same song would drift apart.
-  const groups = musicGroups(speakers);
-  const leader = groups.find((g) => g.leader === chosen)?.leader ?? musicTargets(speakers).leaders[0];
-  const group = groups.find((g) => g.leader === leader);
-  if (!group) return <Txt color={theme.muted}>No speaker is answering.</Txt>;
+  // What was added went to another group's queue.
+  useEffect(() => setAdded({}), [group.leader]);
 
-  const play = (pick: Pick, kind: keyof Found) => {
+  const send = (pick: Pick, enqueue: 'replace' | 'next' | 'add', set?: Record<string, string>) =>
     run(
       'the music',
-      [{ kind: 'speaker', command: 'play_spotify', names: [group.leader], params: { uri: pick.uri } }],
-      {
-        kind: 'speaker',
-        names: group.names,
-        // An album or playlist doesn't say which song comes first.
-        set: { status: 'playing', ...(kind === 'tracks' && { media_title: pick.title, media_artist: pick.by }) },
-      },
+      [{ kind: 'speaker', command: 'play_spotify', names: [group.leader], params: { uri: pick.uri, enqueue } }],
+      set && { kind: 'speaker', names: group.names, set },
     );
+
+  const play = (pick: Pick, kind: keyof Found) => {
+    // An album or playlist doesn't say which song comes first.
+    send(pick, 'replace', { status: 'playing', ...(kind === 'tracks' && { media_title: pick.title, media_artist: pick.by }) });
     onPicked();
   };
 
-  const shown = SECTIONS.filter(({ kind }) => found?.[kind].length);
+  const queue = async (pick: Pick, enqueue: 'next' | 'add') => {
+    setAdded((all) => ({ ...all, [pick.uri]: 'sending' }));
+    const worked = await send(pick, enqueue);
+    setAdded(({ [pick.uri]: _, ...rest }) => (worked ? { ...rest, [pick.uri]: 'added' } : rest));
+  };
+
+  if (failure) return <Txt color={theme.destructive} accessibilityRole="alert">{failure}</Txt>;
+  if (!found) return <ActivityIndicator color={theme.muted} style={{ marginTop: 40 }} />;
+  const shown = SECTIONS.filter(({ kind }) => found[kind].length);
+  if (!shown.length) return <Txt color={theme.muted}>Nothing found.</Txt>;
   return (
-    <View>
-      {groups.length > 1 && (
-        <View accessibilityRole="radiogroup" accessibilityLabel="Play on" style={styles.groups}>
-          {groups.map(({ leader: name, names }) => {
-            const picked = name === group.leader;
-            return (
-              <Pressable
-                key={name}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: picked }}
-                aria-checked={picked}
-                onPress={() => {
-                  tapFeedback();
-                  setChosen(name);
-                }}
-                style={[styles.group, { backgroundColor: picked ? theme.primary : theme.card }]}
-              >
-                <Txt color={picked ? theme.onPrimary : theme.muted} style={{ fontSize: 16 }}>
-                  {pretty(name)}{names.length > 1 ? ` + ${names.length - 1}` : ''}
-                </Txt>
-              </Pressable>
-            );
-          })}
+    <View style={{ marginTop: -32 }}>
+      {shown.map(({ kind, title }) => (
+        <View key={kind}>
+          <SectionHeading title={title} />
+          {found[kind].map((pick) => (
+            <PickRow
+              key={pick.uri}
+              pick={pick}
+              added={added[pick.uri]}
+              onPlay={() => play(pick, kind)}
+              onQueue={queueing ? (enqueue) => queue(pick, enqueue) : undefined}
+            />
+          ))}
         </View>
-      )}
-      {failure ? (
-        <Txt color={theme.destructive} accessibilityRole="alert">{failure}</Txt>
-      ) : !found ? (
-        <ActivityIndicator color={theme.muted} style={{ marginTop: 40 }} />
-      ) : !shown.length ? (
-        <Txt color={theme.muted}>Nothing found.</Txt>
-      ) : (
-        shown.map(({ kind, title }) => (
-          <View key={kind}>
-            <SectionHeading title={title} />
-            {found[kind].map((pick) => (
-              <PickRow key={pick.uri} pick={pick} onPress={() => play(pick, kind)} />
-            ))}
-          </View>
-        ))
-      )}
+      ))}
     </View>
   );
 }
@@ -163,9 +193,9 @@ const styles = StyleSheet.create({
   // The box shows the focus, so the field in it draws no ring of its own.
   box: { minHeight: 52, borderRadius: RADIUS, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 4, marginBottom: 20 },
   input: { flex: 1, minHeight: 52, fontFamily: font.medium, fontSize: 18, ...(Platform.OS === 'web' && { outlineStyle: 'solid', outlineWidth: 0, minWidth: 0 }) },
-  row: { minHeight: 64, borderRadius: RADIUS, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', marginRight: -10 },
+  pick: { flex: 1, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
+  ways: { flexDirection: 'row', gap: 8, paddingTop: 4, paddingBottom: 12 },
   picture: { width: 52, height: 52, borderRadius: 8 },
   noPicture: { alignItems: 'center', justifyContent: 'center' },
-  groups: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  group: { minHeight: 44, borderRadius: RADIUS, paddingHorizontal: 16, justifyContent: 'center' },
 });

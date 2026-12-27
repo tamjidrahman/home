@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
-import { artworkUrl, musicTargets, silent, type Command, type Speaker } from '../../src/api';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { artworkUrl, likelyGroup, musicGroups, silent, type Command, type Group, type Speaker } from '../../src/api';
+import { tapFeedback } from '../../src/haptics';
 import { useHome } from '../../src/home';
 import { MusicSearch, SearchBox } from '../../src/MusicSearch';
-import { pretty, RADIUS, useTheme } from '../../src/theme';
-import { Columns, IconButton, LevelRow, Screen, SilentRow, Txt } from '../../src/ui';
+import { pretty, RADIUS, useTheme, useWide } from '../../src/theme';
+import { IconButton, LevelRow, Screen, SilentRow, Txt } from '../../src/ui';
+import { UpNext } from '../../src/UpNext';
 
 function SpeakerRow({ name, speaker }: { name: string; speaker: Speaker }) {
   const { run } = useHome();
@@ -49,77 +51,135 @@ function SpeakerRow({ name, speaker }: { name: string; speaker: Speaker }) {
   );
 }
 
+/** Which speakers the whole page is about, where some play apart from others. */
+function GroupPicker({ groups, picked, speakers, onPick }: { groups: Group[]; picked: Group; speakers: Record<string, Speaker>; onPick: (leader: string) => void }) {
+  const theme = useTheme();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel="Speakers to control" style={styles.groups}>
+      {groups.map(({ leader, names }) => {
+        const on = leader === picked.leader;
+        const color = on ? theme.onPrimary : theme.muted;
+        return (
+          <Pressable
+            key={leader}
+            accessibilityRole="radio"
+            accessibilityLabel={names.map(pretty).join(', ')}
+            accessibilityState={{ checked: on }}
+            aria-checked={on}
+            onPress={() => {
+              tapFeedback();
+              onPick(leader);
+            }}
+            style={({ pressed }) => [styles.group, { backgroundColor: on ? theme.primary : theme.card, opacity: pressed ? 0.7 : 1 }]}
+          >
+            {speakers[leader].status === 'playing' && <Ionicons name="musical-note" size={14} color={color} />}
+            <Txt color={color} style={{ fontSize: 16 }}>{pretty(leader)}{names.length > 1 ? ` + ${names.length - 1}` : ''}</Txt>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function NowPlaying({ group, speaker }: { group: Group; speaker: Speaker }) {
+  const theme = useTheme();
+  const { run } = useHome();
+  const playing = speaker.status === 'playing';
+  const on = playing || speaker.status === 'paused';
+  const send = (command: string, set?: Record<string, string | boolean>, params?: Command['params']) =>
+    run('the music', [{ kind: 'speaker', command, names: [group.leader], params }], set && { kind: 'speaker', names: group.names, set });
+  const shuffle = speaker.shuffle === true;
+
+  return (
+    <View style={[styles.now, { backgroundColor: theme.card }]}>
+      <View style={styles.song}>
+        {on && speaker.artwork ? (
+          <Image source={{ uri: artworkUrl(speaker.artwork) }} style={styles.art} accessibilityIgnoresInvertColors />
+        ) : (
+          <View style={[styles.art, styles.noArt, { backgroundColor: theme.track }]}>
+            <Ionicons name="musical-notes-outline" size={36} color={theme.muted} />
+          </View>
+        )}
+        <View style={{ flex: 1 }}>
+          <Txt variant="heading" numberOfLines={2}>{(on && speaker.media_title) || (playing ? 'Untitled' : 'Nothing playing')}</Txt>
+          {on && speaker.media_artist && <Txt variant="detail" numberOfLines={1} style={{ marginTop: 2 }}>{speaker.media_artist}</Txt>}
+        </View>
+      </View>
+      <View style={styles.transport}>
+        <IconButton icon="play-skip-back" label="Previous song" size={26} onPress={() => send('previous')} />
+        <IconButton
+          look="primary"
+          icon={playing ? 'pause' : 'play'}
+          label={playing ? 'Pause' : 'Play'}
+          size={28}
+          onPress={() => (playing ? send('pause', { status: 'paused' }) : send('play', { status: 'playing' }))}
+        />
+        <IconButton icon="play-skip-forward" label="Next song" size={26} onPress={() => send('next')} />
+        {/* It is the queue that is shuffled. */}
+        {speaker.queue_position != null && (
+          <View style={styles.shuffle}>
+            <IconButton icon="shuffle" label="Shuffle" size={24} on={shuffle} onPress={() => send('shuffle_set', { shuffle: !shuffle }, { shuffle: String(!shuffle) })} />
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
 export default function Music() {
   const theme = useTheme();
-  const { home, run } = useHome();
+  const wide = useWide();
+  const { home } = useHome();
   const [query, setQuery] = useState('');
+  const [chosen, setChosen] = useState<string | null>(null);
   const speakers = home?.speaker ?? {};
-  const all = Object.values(speakers);
-  const playing = all.some((s) => s.status === 'playing');
-  const current = all.find((s) => s.status === 'playing' && s.media_title) ?? all.find((s) => s.status === 'paused' && s.media_title);
-  const { leaders, members } = musicTargets(speakers);
-  const disabled = !leaders.length;
+  const groups = musicGroups(speakers);
+  const group = groups.find(({ leader }) => leader === chosen) ?? likelyGroup(speakers);
+  const leading = group && speakers[group.leader];
+  const words = query.trim();
 
-  const send = (command: string, status?: string) =>
-    run(
-      'the music',
-      // One request each, so one group's failure does not stop the others.
-      leaders.map((leader): Command => ({ kind: 'speaker', command, names: [leader] })),
-      status ? { kind: 'speaker', names: members, set: { status } } : undefined,
-    );
+  const volumes = (
+    <View style={{ gap: 8 }}>
+      {Object.entries(speakers).map(([name, speaker]) => (
+        <SpeakerRow key={name} name={name} speaker={speaker} />
+      ))}
+    </View>
+  );
 
   return (
     <Screen title="Music">
       <SearchBox value={query} onChange={setQuery} />
-      {query.trim() ? (
-        <MusicSearch query={query.trim()} speakers={speakers} onPicked={() => setQuery('')} />
+      {group && groups.length > 1 && <GroupPicker groups={groups} picked={group} speakers={speakers} onPick={setChosen} />}
+      {!group || !leading ? (
+        <View style={{ gap: 20 }}>
+          <Txt color={theme.muted}>No speaker is answering.</Txt>
+          {volumes}
+        </View>
+      ) : words ? (
+        <MusicSearch query={words} group={group} queueing={leading.queue_position != null} onPicked={() => setQuery('')} />
       ) : (
-        <>
-          <View style={styles.now}>
-            {current?.artwork ? (
-              <Image source={{ uri: artworkUrl(current.artwork) }} style={styles.art} accessibilityIgnoresInvertColors />
-            ) : (
-              <View style={[styles.art, styles.noArt, { backgroundColor: theme.card }]}>
-                <Ionicons name="musical-notes-outline" size={56} color={theme.muted} />
-              </View>
-            )}
-            <View style={styles.words}>
-              <Txt variant="heading" numberOfLines={2} style={styles.centered}>{current?.media_title ?? (playing ? 'Untitled' : 'Nothing playing')}</Txt>
-              {current?.media_artist && <Txt variant="detail" numberOfLines={1} style={[styles.centered, { marginTop: 2 }]}>{current.media_artist}</Txt>}
-            </View>
+        <View style={wide ? styles.wide : undefined}>
+          <View style={[{ gap: 20 }, wide && { flex: 1 }]}>
+            <NowPlaying group={group} speaker={leading} />
+            {volumes}
           </View>
-          <View style={styles.transport}>
-            <IconButton icon="play-skip-back" label="Previous song" size={26} disabled={disabled} onPress={() => send('previous')} />
-            <IconButton
-              look="primary"
-              icon={playing ? 'pause' : 'play'}
-              label={playing ? 'Pause' : 'Play'}
-              size={28}
-              disabled={disabled}
-              onPress={() => (playing ? send('pause', 'paused') : send('play', 'playing'))}
-            />
-            <IconButton icon="play-skip-forward" label="Next song" size={26} disabled={disabled} onPress={() => send('next')} />
+          <View style={wide ? { flex: 1, marginTop: -32 } : undefined}>
+            <UpNext key={group.leader} group={group} speaker={leading} />
           </View>
-          <Columns items={Object.entries(speakers)}>
-            {(shown) => (
-              <View style={{ gap: 8 }}>
-                {shown.map(([name, speaker]) => (
-                  <SpeakerRow key={name} name={name} speaker={speaker} />
-                ))}
-              </View>
-            )}
-          </Columns>
-        </>
+        </View>
       )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  now: { alignItems: 'center', gap: 20, marginTop: 8 },
-  art: { width: 240, height: 240, borderRadius: RADIUS },
-  words: { width: '100%', maxWidth: 480 },
-  centered: { textAlign: 'center' },
+  groups: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 },
+  group: { minHeight: 44, borderRadius: RADIUS, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  wide: { flexDirection: 'row', gap: 32, alignItems: 'flex-start' },
+  now: { borderRadius: RADIUS, padding: 12, gap: 12 },
+  song: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  art: { width: 96, height: 96, borderRadius: 10 },
   noArt: { alignItems: 'center', justifyContent: 'center' },
-  transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28, marginVertical: 24 },
+  transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24 },
+  shuffle: { position: 'absolute', right: 4 },
 });

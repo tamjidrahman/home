@@ -59,6 +59,11 @@ def get_vacuum_scan(map_id: str) -> dict[str, Any]:
     return json.loads(gzip.decompress(content) if content.startswith(b"\x1f\x8b") else content)
 
 
+def ask_service(service: str, command: str, data: dict) -> dict[str, Any]:
+    """A service that answers rather than acts, by entity id."""
+    return _call("POST", f"/services/{service}/{command}?return_response", data)["service_response"]
+
+
 def command_service(
     service: str, homeassistant_commandstr: str, data: dict
 ) -> dict[str, Any]:

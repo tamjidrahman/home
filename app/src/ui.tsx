@@ -46,6 +46,7 @@ export function IconButton({
   onPress,
   size = 22,
   look = 'plain',
+  on,
   disabled,
 }: {
   icon: IconName;
@@ -53,14 +54,18 @@ export function IconButton({
   onPress: () => void;
   size?: number;
   look?: 'plain' | 'tile' | 'primary';
+  /** For a button that stays pressed. */
+  on?: boolean;
   disabled?: boolean;
 }) {
   const theme = useTheme();
   const side = { plain: 44, tile: 52, primary: 64 }[look];
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={on === undefined ? 'button' : 'switch'}
       accessibilityLabel={label}
+      accessibilityState={on === undefined ? undefined : { checked: on }}
+      aria-checked={on}
       disabled={disabled}
       onPress={() => {
         (look === 'primary' ? pressFeedback : tapFeedback)();
@@ -72,11 +77,11 @@ export function IconButton({
         borderRadius: look === 'tile' ? RADIUS : side / 2,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: look === 'primary' ? theme.primary : look === 'tile' || pressed ? theme.track : 'transparent',
+        backgroundColor: look === 'primary' || on ? theme.primary : look === 'tile' || pressed ? theme.track : 'transparent',
         opacity: disabled ? 0.35 : look !== 'plain' && pressed ? 0.7 : 1,
       })}
     >
-      <Ionicons name={icon} size={size} color={look === 'primary' ? theme.onPrimary : theme.text} />
+      <Ionicons name={icon} size={size} color={look === 'primary' || on ? theme.onPrimary : theme.text} />
     </Pressable>
   );
 }

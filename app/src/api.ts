@@ -25,10 +25,16 @@ export type Speaker = {
   media_artist: string | null;
   artwork: string | null;
   group: string;
+  // Missing from an older home-api. The position is null when the music doesn't come from the queue.
+  queue_position?: number | null;
+  queue_size?: number | null;
+  shuffle?: boolean | null;
 };
 /** Something to play, as Spotify has it. */
 export type Pick = { uri: string; title: string; by: string; picture: string | null };
 export type Found = { tracks: Pick[]; albums: Pick[]; playlists: Pick[] };
+export type QueuedSong = { index: number; uri: string; title: string; by: string };
+export type Queue = { total: number; songs: QueuedSong[] };
 export type Thermostat = {
   mode: string;
   action: string | null;
@@ -126,11 +132,16 @@ export function searchMusic(query: string): Promise<Found> {
   return request(`/music/search?query=${encodeURIComponent(query)}`);
 }
 
+export function fetchQueue(speaker: string): Promise<Queue> {
+  return request(`/music/queue?speaker=${encodeURIComponent(speaker)}`);
+}
+
 /** Home Assistant signs a picture's own address, so it loads without a sign-in. */
 export const artworkUrl = (path: string) => new URL(path, HOME_ASSISTANT).href;
 
 /** Speakers that play together, by the one that leads them. */
-export function musicGroups(speakers: Record<string, Speaker>) {
+export type Group = { leader: string; names: string[] };
+export function musicGroups(speakers: Record<string, Speaker>): Group[] {
   const groups = new Map<string, string[]>();
   for (const [name, speaker] of Object.entries(speakers)) {
     if (silent(speaker.status)) continue;
@@ -139,15 +150,9 @@ export function musicGroups(speakers: Record<string, Speaker>) {
   return [...groups.values()].map((names) => ({ leader: names.find((name) => speakers[name].group === name) ?? names[0], names }));
 }
 
-// Who a music command goes to: the groups that are playing, else the ones that
-// are paused, else any. One speaker stands for each group, so a group does not
-// skip once per member.
-export function musicTargets(speakers: Record<string, Speaker>) {
-  const all = musicGroups(speakers);
-  const having = (status: string) => all.filter(({ names }) => names.some((name) => speakers[name].status === status));
-  const chosen = [having('playing'), having('paused'), all].find((found) => found.length) ?? [];
-  return {
-    leaders: chosen.map(({ leader }) => leader),
-    members: chosen.flatMap(({ names }) => names),
-  };
+/** The group most likely meant: one that is playing, else one that is paused, else any. */
+export function likelyGroup(speakers: Record<string, Speaker>): Group | undefined {
+  const groups = musicGroups(speakers);
+  const having = (status: string) => groups.find(({ names }) => names.some((name) => speakers[name].status === status));
+  return having('playing') ?? having('paused') ?? groups[0];
 }

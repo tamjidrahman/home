@@ -9,7 +9,18 @@ SPOTIFY_URI = re.compile(r"spotify:(track|album|playlist):[A-Za-z0-9]{22}")
 
 
 class NotPlayableError(ValueError):
-    """This names no Spotify song, album or playlist."""
+    """This names no Spotify song, album or playlist, or no way to play it."""
+
+
+class QueueChangedError(Exception):
+    """The song is no longer where the caller saw it."""
+
+
+def queue_position(raw_status: dict) -> int | None:
+    """Which song of the queue is on, from 1, or None when the music comes from elsewhere."""
+    attributes = raw_status["attributes"]
+    # Home Assistant names a source only for what bypasses the queue: Spotify's own app, AirPlay, the TV.
+    return None if attributes.get("source") else attributes.get("queue_position")
 
 
 class Speaker(Commandable):
@@ -60,15 +71,18 @@ class Speaker(Commandable):
         """Play media on the speaker."""
         self.__run("media_play")
 
-    def play_spotify(self, uri: str):
-        """Play a Spotify song, album or playlist, in place of what is queued.
+    def play_spotify(self, uri: str, enqueue: str = "replace"):
+        """Play or queue a Spotify song, album or playlist.
 
         Args:
             uri: As in spotify:album:4aawyAB9vmqN3uQ7FjRGTy.
+            enqueue: "replace" plays it in place of the queue, "next" puts it after this song, "add" at the end.
         """
         # Home Assistant would fetch and play any address it is given.
         if not SPOTIFY_URI.fullmatch(uri):
             raise NotPlayableError("Not a Spotify song, album or playlist")
+        if enqueue not in ("replace", "next", "add"):
+            raise NotPlayableError("A song can replace the queue, go next or be added")
         # Sonos plays it with the Spotify account linked in the Sonos app.
         return client.command_service(
             "media_player",
@@ -77,7 +91,53 @@ class Speaker(Commandable):
                 "entity_id": self.entity_id,
                 "media_content_type": "music",
                 "media_content_id": uri,
+                "enqueue": enqueue,
             },
+        )
+
+    def _queue(self) -> list[dict]:
+        """Every song in the queue, played ones too. The queue is Sonos's own, so only its integration has it."""
+        return client.ask_service("sonos", "get_queue", {"entity_id": self.entity_id})[self.entity_id]
+
+    def _upcoming(self, limit: int) -> dict:
+        """What plays after this song."""
+        position = queue_position(client.get_entity_status(self.entity_id))
+        if position is None:
+            return {"total": 0, "songs": []}
+        # The position counts from 1 and the queue from 0, so it is the next song's place.
+        songs = self._queue()[position:]
+        return {
+            "total": len(songs),
+            "songs": [
+                {
+                    "index": index,
+                    "uri": song["media_content_id"],
+                    "title": song["media_title"] or "Untitled",
+                    "by": song["media_artist"] or "",
+                }
+                for index, song in enumerate(songs[:limit], start=position)
+            ],
+        }
+
+    def __at(self, service: str, index: int, uri: str):
+        # A queue moves on by itself and others change it, so a place alone could be another song by now.
+        queue = self._queue()
+        if not (0 <= index < len(queue) and queue[index]["media_content_id"] == uri):
+            raise QueueChangedError("The queue has changed since")
+        return client.command_service("sonos", service, {"entity_id": self.entity_id, "queue_position": index})
+
+    def queue_play(self, index: int, uri: str):
+        """Jump to a song in the queue."""
+        return self.__at("play_queue", index, uri)
+
+    def queue_remove(self, index: int, uri: str):
+        """Take a song out of the queue."""
+        return self.__at("remove_from_queue", index, uri)
+
+    def shuffle_set(self, shuffle: bool):
+        """Play the queue in a random order, or in its own."""
+        return client.command_service(
+            "media_player", "shuffle_set", {"entity_id": self.entity_id, "shuffle": shuffle}
         )
 
     def pause(self):

@@ -65,6 +65,7 @@ class HomeAssistant:
         # What differs from state() for one entity; None leaves it out of the list.
         self.changed = {}
         self.scan = SCAN
+        self.queue = []
 
     def __call__(self):
         @all_requests
@@ -77,6 +78,11 @@ class HomeAssistant:
             if self.reject:
                 # Home Assistant refuses a bad token in plain text, not JSON.
                 return response(401, "401: Unauthorized", request=request)
+            if url.path == "/api/services/sonos/get_queue":
+                if url.query != "return_response":
+                    return response(400, {"message": "Service call requires responses"}, request=request)
+                answer = {body["entity_id"]: self.queue}
+                return response(200, {"changed_states": [], "service_response": answer}, request=request)
             if request.method == "POST":
                 return response(200, [], request=request)
             if url.path.startswith("/api/camera_map_data_proxy/"):
@@ -638,13 +644,14 @@ def test_a_silent_home_assistant_gives_no_map(ha):
 
 
 # Intent: a pick on the phone plays on the speaker it was meant for.
-def test_a_spotify_pick_reaches_the_speaker(ha):
+@pytest.mark.parametrize("params, enqueue", [({}, "replace"), ({"enqueue": "next"}, "next"), ({"enqueue": "add"}, "add")])
+def test_a_spotify_pick_reaches_the_speaker(ha, params, enqueue):
     uri = "spotify:track:" + "a" * 22
 
-    reply = http.post("/speaker/play_spotify", params={"speaker": "office", "uri": uri}, headers=sign_in())
+    reply = http.post("/speaker/play_spotify", params={"speaker": "office", "uri": uri, **params}, headers=sign_in())
 
     assert reply.status_code == 200
-    body = {"entity_id": "media_player.office", "media_content_type": "music", "media_content_id": uri}
+    body = {"entity_id": "media_player.office", "media_content_type": "music", "media_content_id": uri, "enqueue": enqueue}
     assert ha.calls == [("POST", "/api/services/media_player/play_media", SERVER_TOKEN, body)]
 
 
@@ -654,3 +661,93 @@ def test_a_speaker_plays_nothing_else(ha, uri):
 
     assert reply.status_code == 422
     assert ha.calls == []
+
+
+def test_a_speaker_queues_in_no_other_way(ha):
+    params = {"speaker": "office", "uri": "spotify:track:" + "a" * 22, "enqueue": "later"}
+
+    assert http.post("/speaker/play_spotify", params=params, headers=sign_in()).status_code == 422
+    assert ha.calls == []
+
+
+def queued(*titles):
+    return [
+        {"media_title": t, "media_artist": f"by {t}", "media_album_name": None, "media_content_id": f"x-sonos-spotify:{t}"}
+        for t in titles
+    ]
+
+
+def on_song(position, **attributes):
+    return {"media_player.office": {"state": "playing", "attributes": {"queue_position": position, **attributes}}}
+
+
+def read_queue(speaker="office"):
+    return http.get("/music/queue", params={"speaker": speaker}, headers=sign_in())
+
+
+# Intent: the list starts after the song that is on, and each song says where it is.
+def test_the_queue_is_what_plays_after_this_song(ha):
+    ha.changed = on_song(2)
+    ha.queue = queued("a", "b", "c", "d")
+
+    assert read_queue().json() == {
+        "total": 2,
+        "songs": [
+            {"index": 2, "uri": "x-sonos-spotify:c", "title": "c", "by": "by c"},
+            {"index": 3, "uri": "x-sonos-spotify:d", "title": "d", "by": "by d"},
+        ],
+    }
+
+
+def test_a_long_queue_is_cut_and_says_its_length(ha):
+    ha.changed = on_song(1)
+    ha.queue = queued(*map(str, range(301)))
+
+    queue = read_queue().json()
+
+    assert queue["total"] == 300
+    assert len(queue["songs"]) == 100
+
+
+# Intent: a queue left over from before is not what plays next in Spotify's own app.
+def test_music_from_elsewhere_has_no_queue(ha):
+    ha.changed = on_song(1, source="Spotify Connect")
+    ha.queue = queued("a", "b")
+
+    assert read_queue().json() == {"total": 0, "songs": []}
+    assert http.get("/home", headers=sign_in()).json()["speaker"]["office"]["queue_position"] is None
+
+
+def test_no_queue_for_an_unknown_speaker(ha):
+    assert read_queue("garage").status_code == 404
+    assert ha.calls == []
+
+
+@pytest.mark.parametrize("command, service", [("queue_play", "play_queue"), ("queue_remove", "remove_from_queue")])
+def test_a_song_in_the_queue_is_played_or_removed(ha, command, service):
+    ha.queue = queued("a", "b", "c")
+    params = {"speaker": "office", "index": 2, "uri": "x-sonos-spotify:c"}
+
+    assert http.post(f"/speaker/{command}", params=params, headers=sign_in()).status_code == 200
+    body = {"entity_id": "media_player.office", "queue_position": 2}
+    assert ha.calls[-1] == ("POST", f"/api/services/sonos/{service}", SERVER_TOKEN, body)
+
+
+# Intent: a stale list never removes or plays the wrong song.
+@pytest.mark.parametrize("command", ["queue_play", "queue_remove"])
+@pytest.mark.parametrize("index", [-1, 1, 3])
+def test_a_song_that_has_moved_is_left_alone(ha, command, index):
+    ha.queue = queued("a", "b", "c")
+    params = {"speaker": "office", "index": index, "uri": "x-sonos-spotify:c"}
+
+    assert http.post(f"/speaker/{command}", params=params, headers=sign_in()).status_code == 409
+    assert [path for _, path, _, _ in ha.calls] == ["/api/services/sonos/get_queue"]
+
+
+@pytest.mark.parametrize("shuffle", [True, False])
+def test_shuffle_reaches_the_speaker(ha, shuffle):
+    params = {"speaker": "office", "shuffle": str(shuffle).lower()}
+
+    assert http.post("/speaker/shuffle_set", params=params, headers=sign_in()).status_code == 200
+    body = {"entity_id": "media_player.office", "shuffle": shuffle}
+    assert ha.calls == [("POST", "/api/services/media_player/shuffle_set", SERVER_TOKEN, body)]

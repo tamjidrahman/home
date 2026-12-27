@@ -103,12 +103,15 @@ fresh, a door with a lock reads "Last read:" and drops the closed padlock.
 
 The Music tab searches Spotify through `GET /music/search` (`spotify.py`), and
 `POST /speaker/play_spotify` has Home Assistant play the pick on a Sonos speaker, in
-place of its queue. Sonos plays it with the Spotify account linked in the Sonos app.
+place of its queue, or put it next or last in it. Sonos plays it with the Spotify account linked in the Sonos app.
 
 The search needs a Spotify developer app, whose owner needs Premium: put its
 `spotify_client_id` and `spotify_client_secret` in Vault at `secret/services/home`.
 It signs in as the app alone, so it sees nobody's own playlists. Without them the
 search says it isn't set up, and the rest works as before.
+
+`GET /music/queue` is what plays next, from Sonos's own queue. Music started in
+Spotify's app, over AirPlay or from the TV bypasses that queue, so it has none here.
 
 ## The vacuum's map
 
