@@ -33,6 +33,17 @@ job "home" {
   datacenters = ["home"]
   type        = "service"
 
+  # Start the new version beside the old one and stop the old one only when
+  # the new one is healthy, so neither service ever leaves Consul: Pi-hole
+  # drops the name of a service that does, and clients remember the miss.
+  # For that while each service has two instances, so atlas's Caddy template
+  # must write one site per hostname, not one per instance.
+  update {
+    canary           = 1
+    auto_promote     = true
+    min_healthy_time = "15s"
+  }
+
   group "api" {
     count = 1
 
@@ -48,6 +59,9 @@ job "home" {
 
     task "api" {
       driver = "docker"
+
+      # Keep serving after leaving Consul until Caddy has dropped the address.
+      shutdown_delay = "15s"
 
       config {
         image = "git.basha.cloud/tamjid/home-api:${var.tag}"
@@ -130,6 +144,9 @@ EOF
 
     task "ui" {
       driver = "docker"
+
+      # Keep serving after leaving Consul until Caddy has dropped the address.
+      shutdown_delay = "15s"
 
       config {
         image = "git.basha.cloud/tamjid/home-ui:${var.tag}"
