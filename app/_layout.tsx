@@ -27,7 +27,7 @@ function Navigator() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen
           name="settings"
-          options={{ presentation: 'formSheet', sheetAllowedDetents: [0.45], sheetGrabberVisible: true }}
+          options={{ presentation: 'formSheet', sheetAllowedDetents: [0.7], sheetGrabberVisible: true }}
         />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>

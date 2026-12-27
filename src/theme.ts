@@ -1,6 +1,7 @@
 // Black, white and one yellow. `accent` means light: a lamp that is on, and on the
 // map only ever the vacuum. Everything else that is pressed or picked is `primary`.
 import { useColorScheme, useWindowDimensions } from 'react-native';
+import { useChoice } from './appearance';
 
 const light = {
   bg: '#FFFFFF',
@@ -33,7 +34,9 @@ const dark: Theme = {
 };
 
 export function useTheme(): Theme {
-  return useColorScheme() === 'dark' ? dark : light;
+  const system = useColorScheme();
+  const choice = useChoice();
+  return (choice === 'system' ? system : choice) === 'dark' ? dark : light;
 }
 
 export const font = {

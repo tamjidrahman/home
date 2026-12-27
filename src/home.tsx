@@ -13,6 +13,9 @@ const ACCOUNT_RETRY_MS = 30_000;
 // One missed reading is a blip; two in a row means the readings are stale.
 const MISSES_BEFORE_STALE = 2;
 
+// Lamps round these to steps of their own.
+const ROUNDING: Record<string, number> = { brightness: 3, color_temp_kelvin: 50 };
+
 type Settings = Record<string, string | number | boolean>;
 type Change = { id: number; kind: Kind; name: string; set: Settings; doneAt?: number };
 
@@ -43,16 +46,17 @@ function hold(held: Change[], next: Change[]): Change[] {
     const set = { ...old.set };
     for (const n of newer) for (const key of Object.keys(n.set)) delete set[key];
     if (newer.some((n) => 'status' in n.set)) delete set.brightness;
+    // Dimming sets the status too, and leaves the temperature alone.
+    if (newer.some((n) => n.set.status === 'off')) delete set.color_temp_kelvin;
     return Object.keys(set).length ? [{ ...old, set }] : [];
   });
   return [...kept, ...next];
 }
 
 function agrees(home: Home, { kind, name, set }: Change): boolean {
-  const device = home[kind][name] as Record<string, unknown>;
+  const device = (home[kind]?.[name] ?? {}) as Record<string, unknown>;
   return Object.entries(set).every(([key, value]) =>
-    // Lamps round brightness to steps of their own.
-    key === 'brightness' ? Math.abs(Number(device[key] ?? 0) - Number(value)) <= 3 : device[key] === value,
+    key in ROUNDING ? Math.abs(Number(device[key] ?? 0) - Number(value)) <= ROUNDING[key] : device[key] === value,
   );
 }
 
@@ -64,7 +68,7 @@ function settle(changes: Change[], home: Home, readAt: number): Change[] {
 
 function withChanges(home: Home, changes: Change[]): Home {
   return changes.reduce(
-    (view, { kind, name, set }) => ({ ...view, [kind]: { ...view[kind], [name]: { ...view[kind][name], ...set } } }),
+    (view, { kind, name, set }) => ({ ...view, [kind]: { ...view[kind], [name]: { ...view[kind]?.[name], ...set } } }),
     home,
   );
 }

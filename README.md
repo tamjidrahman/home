@@ -36,6 +36,7 @@ Decided:
 - Yellow means light: a lamp that is on. On the map it is only ever the vacuum; rooms stay
   neutral. Anything pressed or picked is black or white.
 - The logo is always black and yellow on white, so white never touches the yellow.
+- Auto is each room's own automation. Adaptive Lighting is one setting for the whole house, in Settings.
 - The app shows the back door lock but can't lock or unlock it.
 - No server on the cluster for now; TestFlight replaces the dev server.
 
@@ -77,9 +78,11 @@ inside `nix develop`; `nix build` makes the installable package.
   stand-in on a phone.
 - `src/shortcuts.web.ts`: Command and comma (Control elsewhere) for Settings, Escape to close it.
 - `src-tauri/src/`: `sign_in.rs` signs in through the browser, `secrets.rs` keeps the tokens.
+- `src/appearance.ts`: the light, dark or system theme chosen in Settings.
 - `src/theme.ts`: the colours and type (Anek Latin). `src/Logo.tsx`: the logo, which is the
   Bangla letter ব (for বাসা, home) with a roof for its top bar.
-- `src/ui.tsx`: shared controls. `LevelRow` is the light and volume row.
+- `src/ui.tsx`: shared controls. `LevelRow` is the light and volume row, `WarmthRow` the colour
+  temperature one.
 
 ## Worth knowing
 

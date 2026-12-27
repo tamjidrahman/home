@@ -6,7 +6,16 @@ const HOME_ASSISTANT = process.env.EXPO_PUBLIC_HOMEASSISTANT_URL ?? 'https://hom
 const TIMEOUT_MS = 8000;
 
 // The home as home-api's GET /home reports it.
-export type Light = { status: string; autolight_status: string; brightness: number | null; automation: string };
+export type Light = {
+  status: string;
+  autolight_status: string;
+  brightness: number | null;
+  automation: string;
+  // Missing from an older home-api, and the limits are null for a light that has no temperature.
+  color_temp_kelvin?: number | null;
+  min_color_temp_kelvin?: number | null;
+  max_color_temp_kelvin?: number | null;
+};
 export type Speaker = {
   status: string;
   is_muted: boolean | null;
@@ -49,6 +58,8 @@ export type Home = {
   thermostat: Record<string, Thermostat>;
   vacuum: Record<string, Vacuum>;
   door: Record<string, Door>;
+  /** One switch for the whole house, called "house". Missing from an older home-api. */
+  adaptive_lighting?: Record<string, { status: string }>;
 };
 export type Kind = keyof Home;
 
@@ -92,7 +103,7 @@ export function fetchHome(): Promise<Home> {
 export function invoke({ kind, command, names, params = {} }: Command): Promise<unknown> {
   const pairs = [...names.map((name) => [kind, name]), ...Object.entries(params).flatMap(([key, value]) => [value].flat().map((v) => [key, String(v)]))];
   const query = pairs.map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
-  return request(`/${kind}/${command}?${query}`, 'POST');
+  return request(`/${kind}/${command}${query && `?${query}`}`, 'POST');
 }
 
 export function fetchFloorPlan(vacuum: string): Promise<FloorPlan> {

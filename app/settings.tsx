@@ -1,12 +1,54 @@
 import { router } from 'expo-router';
-import { Alert, Platform, View } from 'react-native';
+import { Alert, Platform, ScrollView, View } from 'react-native';
+import { silent } from '../src/api';
+import { chooseTheme, useChoice, type Choice } from '../src/appearance';
 import { useHome } from '../src/home';
 import { GUTTER, useTheme } from '../src/theme';
-import { Button, IconButton, Txt } from '../src/ui';
+import { Button, Choices, IconButton, Toggle, Txt } from '../src/ui';
+
+const THEMES: { value: Choice; text: string }[] = [
+  { value: 'system', text: 'System' },
+  { value: 'light', text: 'Light' },
+  { value: 'dark', text: 'Dark' },
+];
+
+/** For the whole house, and not the same thing as a room's Auto button. */
+function AdaptiveLighting() {
+  const { home, fresh, run } = useHome();
+  const status = home?.adaptive_lighting?.house?.status;
+  if (status === undefined) return null;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 16 }}>
+      <View style={{ flex: 1 }}>
+        <Txt>Adaptive Lighting</Txt>
+        <Txt variant="detail">For the whole house. Separate from the Auto button beside each light.</Txt>
+      </View>
+      {silent(status) ? (
+        <Txt variant="detail">Not answering</Txt>
+      ) : (
+        <View pointerEvents={fresh ? 'auto' : 'none'} style={{ width: 64, opacity: fresh ? 1 : 0.45 }}>
+          <Toggle
+            label="Adaptive Lighting"
+            value={status === 'on'}
+            onChange={(next) =>
+              // There is only one, so the command names nothing.
+              run('Adaptive Lighting', [{ kind: 'adaptive_lighting', command: next ? 'on' : 'off', names: [] }], {
+                kind: 'adaptive_lighting',
+                names: ['house'],
+                set: { status: next ? 'on' : 'off' },
+              })
+            }
+          />
+        </View>
+      )}
+    </View>
+  );
+}
 
 export default function Settings() {
   const theme = useTheme();
-  const { account, unreachable, signOut } = useHome();
+  const choice = useChoice();
+  const { account, unreachable, failure, signOut } = useHome();
 
   const confirm = () => {
     if (Platform.OS === 'web') return void signOut();
@@ -17,7 +59,7 @@ export default function Settings() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.bg, padding: GUTTER, paddingTop: 28 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: theme.bg }} contentContainerStyle={{ padding: GUTTER, paddingTop: 28 }}>
       <View style={{ width: '100%', maxWidth: 480, alignSelf: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: -10, marginBottom: 16 }}>
           <Txt variant="heading" style={{ flex: 1 }} accessibilityRole="header">Settings</Txt>
@@ -25,6 +67,12 @@ export default function Settings() {
         </View>
         <Txt>Your house</Txt>
         <Txt variant="detail" color={unreachable ? theme.destructive : undefined}>{unreachable ?? 'Connected'}</Txt>
+        <AdaptiveLighting />
+        {failure && <Txt variant="detail" color={theme.destructive} accessibilityRole="alert" style={{ marginTop: 8 }}>{failure}</Txt>}
+        <View style={{ gap: 8, marginTop: 16 }}>
+          <Txt>Theme</Txt>
+          <Choices label="Theme" options={THEMES} value={choice} onChange={chooseTheme} />
+        </View>
         {account && (
           <View style={{ marginTop: 16 }}>
             <Txt>Signed in as</Txt>
@@ -35,6 +83,6 @@ export default function Settings() {
           <Button label="Sign out" onPress={confirm} />
         </View>
       </View>
-    </View>
+    </ScrollView>
   );
 }

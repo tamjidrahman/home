@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { silent, type Light } from '../../src/api';
 import { useHome } from '../../src/home';
 import { pretty } from '../../src/theme';
-import { Button, Columns, LevelRow, Screen, SilentRow, Toggle, Txt } from '../../src/ui';
+import { Button, Columns, Disclosure, LevelRow, Screen, SilentRow, Toggle, Txt, WarmthRow } from '../../src/ui';
 
 const AUTO_WIDTH = 64;
 
@@ -79,12 +79,54 @@ function AutoToggle({ names, status }: { names: string[]; status: string }) {
   );
 }
 
+/** Null for a light that has no temperature to set. */
+function warmthRange({ min_color_temp_kelvin: min, max_color_temp_kelvin: max }: Light): { min: number; max: number } | null {
+  return min != null && max != null && min < max ? { min, max } : null;
+}
+
+/** Only for lights that are on: setting a temperature would switch the others on. */
+function Warmth({ lights }: { lights: [string, Light][] }) {
+  const { home, run } = useHome();
+  const lit = lights.filter(([, light]) => light.status === 'on');
+  const adapting = home?.adaptive_lighting?.house?.status === 'on';
+  return (
+    <Disclosure title="Color temperature">
+      <Txt variant="detail" style={styles.warmthHint}>
+        {lit.length ? 'Lower is warmer, higher is cooler. Only lights that are on are listed.' : 'Turn a light on to set its color temperature.'}
+        {adapting && ' Adaptive Lighting is on; you can change that in Settings.'}
+      </Txt>
+      <Columns items={lit}>
+        {(shown) => (
+          <View style={{ gap: 8 }}>
+            {shown.map(([name, light]) => (
+              <WarmthRow
+                key={name}
+                name={pretty(name)}
+                kelvin={light.color_temp_kelvin ?? null}
+                {...warmthRange(light)!}
+                onCommit={(kelvin) =>
+                  run(`the ${pretty(name).toLowerCase()} light`, [{ kind: 'light', command: 'set_color_temp', names: [name], params: { kelvin } }], {
+                    kind: 'light',
+                    names: [name],
+                    set: { color_temp_kelvin: kelvin },
+                  })
+                }
+              />
+            ))}
+          </View>
+        )}
+      </Columns>
+    </Disclosure>
+  );
+}
+
 export default function Lights() {
   const { home, run } = useHome();
   const lights = home?.light ?? {};
   const entries = Object.entries(lights);
   const automations = useMemo(() => byAutomation(home?.light ?? {}), [home?.light]);
   const lit = entries.filter(([, light]) => light.status === 'on').map(([name]) => name);
+  const warmable = entries.filter(([, light]) => warmthRange(light));
 
   const allOff = () =>
     run('the lights', [{ kind: 'light', command: 'off', names: lit }], {
@@ -114,6 +156,7 @@ export default function Lights() {
       <View style={{ marginTop: 16 }}>
         <Button label="Turn all off" disabled={!lit.length} onPress={allOff} />
       </View>
+      {warmable.length > 0 && <Warmth lights={warmable} />}
     </Screen>
   );
 }
@@ -121,5 +164,6 @@ export default function Lights() {
 const styles = StyleSheet.create({
   automation: { flexDirection: 'row', gap: 8 },
   auto: { width: AUTO_WIDTH, justifyContent: 'center' },
+  warmthHint: { marginBottom: 12 },
   unread: { textAlign: 'center' },
 });

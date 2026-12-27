@@ -2,12 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, usePathname } from 'expo-router';
 import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextProps } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type TextProps } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useHome, useWarning } from './home';
 import { font, GUTTER, RADIUS, useTheme, useWide } from './theme';
+
+const WARMTH_TRACK = 12;
+const WARMTH_THUMB = 24;
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -115,7 +119,8 @@ export function Toggle({
   value,
   onChange,
 }: {
-  text: string;
+  /** What is on or off, where nothing beside it says so. */
+  text?: string;
   label: string;
   value: boolean;
   onChange: (v: boolean) => void;
@@ -136,9 +141,122 @@ export function Toggle({
         { backgroundColor: value ? theme.primary : 'transparent', borderColor: value ? theme.primary : theme.muted, opacity: pressed ? 0.7 : 1 },
       ]}
     >
-      <Txt color={value ? theme.onPrimary : theme.muted} style={styles.toggleText} maxFontSizeMultiplier={1.2}>{text}</Txt>
+      {text && <Txt color={value ? theme.onPrimary : theme.muted} style={styles.toggleText} maxFontSizeMultiplier={1.2}>{text}</Txt>}
       <Txt color={value ? theme.onPrimary : theme.muted} style={styles.toggleState} maxFontSizeMultiplier={1.2}>{value ? 'On' : 'Off'}</Txt>
     </Pressable>
+  );
+}
+
+/** Dragging along a row, or moving it with the arrow keys. The value is sent once it is let go. */
+function useSlide({
+  value,
+  min,
+  max,
+  step,
+  by,
+  enabled,
+  onCommit,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  /** What a drag rounds to, and how far an arrow key goes. */
+  step: number;
+  by: number;
+  enabled: boolean;
+  onCommit: (value: number) => void;
+}) {
+  const [width, setWidth] = useState(1);
+  const [drag, setDrag] = useState<number | null>(null);
+  const start = useRef(0);
+  const latest = useRef(0);
+  const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v / step) * step));
+
+  // Relative, so brushing a row while scrolling never makes the level jump.
+  const pan = Gesture.Pan()
+    .enabled(enabled)
+    .runOnJS(true)
+    .activeOffsetX([-8, 8])
+    .failOffsetY([-12, 12])
+    .onStart(() => {
+      start.current = value;
+      latest.current = start.current;
+      setDrag(start.current);
+    })
+    .onUpdate((e) => {
+      latest.current = clamp(start.current + (e.translationX / width) * (max - min));
+      setDrag(latest.current);
+    })
+    .onEnd(() => {
+      if (latest.current === start.current) return;
+      tapFeedback();
+      onCommit(latest.current);
+    })
+    .onFinalize(() => setDrag(null));
+
+  const commitKeys = () => {
+    if (drag === null) return;
+    setDrag(null);
+    if (drag !== value) onCommit(drag);
+  };
+  // Space and Enter already reach the tap gesture.
+  const keys = {
+    tabIndex: 0,
+    onKeyDown: (e: { key: string; preventDefault: () => void }) => {
+      const way = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+      // Space would scroll the page too.
+      if (way || e.key === ' ') e.preventDefault();
+      if (way && enabled) setDrag(clamp((drag ?? value) + way * by));
+    },
+    onKeyUp: commitKeys,
+    onBlur: commitKeys,
+  };
+
+  return {
+    drag,
+    pan,
+    width,
+    clamp,
+    onLayout: (e: LayoutChangeEvent) => setWidth(Math.max(1, e.nativeEvent.layout.width)),
+    // React Native's own types leave out what a browser says about a key.
+    keys: Platform.OS === 'web' ? (keys as object) : {},
+  };
+}
+
+/** One of a few, all in view. */
+export function Choices<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: T; text: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const theme = useTheme();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.choices, { backgroundColor: theme.card }]}>
+      {options.map((option) => {
+        const picked = option.value === value;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: picked }}
+            aria-checked={picked}
+            onPress={() => {
+              tapFeedback();
+              onChange(option.value);
+            }}
+            style={({ pressed }) => [styles.choice, { backgroundColor: picked ? theme.primary : 'transparent', opacity: pressed ? 0.7 : 1 }]}
+          >
+            <Txt color={picked ? theme.onPrimary : theme.muted} style={{ fontSize: 16 }}>{option.text}</Txt>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -173,61 +291,23 @@ export function LevelRow({
   onCommit: (level: number) => void;
 }) {
   const theme = useTheme();
-  const [width, setWidth] = useState(1);
-  const [drag, setDrag] = useState<number | null>(null);
-  const start = useRef(0);
-  const latest = useRef(0);
-
-  const clamp = (v: number) => Math.round(Math.min(100, Math.max(0, v)));
+  const { drag, pan, width, clamp, onLayout, keys } = useSlide({
+    value: level ?? 0,
+    min: 0,
+    max: 100,
+    step: 1,
+    by: 5,
+    enabled: level !== null,
+    onCommit,
+  });
   const toggle = () => {
     if (!onToggle) return;
     tapFeedback();
     onToggle();
   };
-
-  // Relative, so brushing a row while scrolling never makes the level jump.
-  const pan = Gesture.Pan()
-    .enabled(level !== null)
-    .runOnJS(true)
-    .activeOffsetX([-8, 8])
-    .failOffsetY([-12, 12])
-    .onStart(() => {
-      start.current = level ?? 0;
-      latest.current = start.current;
-      setDrag(start.current);
-    })
-    .onUpdate((e) => {
-      latest.current = clamp(start.current + (e.translationX / width) * 100);
-      setDrag(latest.current);
-    })
-    .onEnd(() => {
-      if (latest.current === start.current) return;
-      tapFeedback();
-      onCommit(latest.current);
-    })
-    .onFinalize(() => setDrag(null));
   const tap = Gesture.Tap().enabled(!!onToggle).runOnJS(true).onEnd((_, success) => {
     if (success) toggle();
   });
-
-  // Arrow keys move the level as a drag does, and it is sent once they are let go.
-  // Space and Enter already reach the tap gesture.
-  const keys = {
-    tabIndex: 0,
-    onKeyDown: (e: { key: string; preventDefault: () => void }) => {
-      const by = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key];
-      // Space would scroll the page too.
-      if (by || e.key === ' ') e.preventDefault();
-      if (by && level !== null) setDrag(clamp((drag ?? level) + by));
-    },
-    onKeyUp: () => commitKeys(),
-    onBlur: () => commitKeys(),
-  };
-  const commitKeys = () => {
-    if (drag === null) return;
-    setDrag(null);
-    if (drag !== level) onCommit(drag);
-  };
 
   const shown = drag ?? level ?? 0;
   const words = drag === null ? state : `${drag}%`;
@@ -247,7 +327,7 @@ export function LevelRow({
 
   return (
     <View style={[styles.level, { backgroundColor: theme.card }]}>
-      <View style={styles.slider} onLayout={(e) => setWidth(Math.max(1, e.nativeEvent.layout.width))}>
+      <View style={styles.slider} onLayout={onLayout}>
         <GestureDetector gesture={Gesture.Race(pan, tap)}>
           <View
             accessible
@@ -257,8 +337,7 @@ export function LevelRow({
             aria-valuemax={100}
             aria-valuenow={shown}
             aria-valuetext={words}
-            // React Native's own types leave out what a browser says about a key.
-            {...(Platform.OS === 'web' && (keys as object))}
+            {...keys}
             accessibilityActions={[
               { name: 'increment' },
               { name: 'decrement' },
@@ -287,6 +366,88 @@ export function LevelRow({
         )}
       </View>
       {trailing && <View style={styles.trailing}>{trailing}</View>}
+    </View>
+  );
+}
+
+/** How warm a light is, from yellow to white. Unlike a LevelRow, no end of it is off. */
+export function WarmthRow({
+  name,
+  kelvin,
+  min,
+  max,
+  onCommit,
+}: {
+  name: string;
+  /** Null when the light is on but hasn't said. */
+  kelvin: number | null;
+  min: number;
+  max: number;
+  onCommit: (kelvin: number) => void;
+}) {
+  const theme = useTheme();
+  const value = kelvin ?? (min + max) / 2;
+  const { drag, pan, clamp, onLayout, keys } = useSlide({ value, min, max, step: 50, by: 100, enabled: true, onCommit });
+  const shown = Math.min(max, Math.max(min, drag ?? value));
+  const known = drag !== null || kelvin !== null;
+  const words = known ? `${Math.round(shown / 50) * 50} K` : 'Not known';
+  return (
+    <GestureDetector gesture={pan}>
+      <View
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={`${name} color temperature`}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={shown}
+        aria-valuetext={words}
+        {...keys}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={({ nativeEvent: { actionName } }) => onCommit(clamp(value + (actionName === 'increment' ? 250 : -250)))}
+        style={[styles.warmth, { backgroundColor: theme.card }, Platform.OS === 'web' && styles.focus]}
+      >
+        <View style={styles.warmthWords}>
+          <Txt numberOfLines={1} style={{ flex: 1 }}>{name}</Txt>
+          <Txt color={known ? theme.text : theme.muted} style={{ fontFamily: font.semibold }}>{words}</Txt>
+        </View>
+        <View style={styles.warmthTrack} onLayout={onLayout}>
+          <Svg width="100%" height={WARMTH_TRACK}>
+            <Defs>
+              <LinearGradient id="warmth" x1="0" x2="1" y1="0" y2="0">
+                <Stop offset="0" stopColor={theme.accent} />
+                <Stop offset="1" stopColor="#FFFFFF" />
+              </LinearGradient>
+            </Defs>
+            <Rect width="100%" height={WARMTH_TRACK} rx={WARMTH_TRACK / 2} fill="url(#warmth)" />
+          </Svg>
+          <View style={[StyleSheet.absoluteFill, { borderRadius: WARMTH_TRACK / 2, borderWidth: 1, borderColor: theme.muted }]} />
+          {known && <View style={[styles.warmthThumb, { left: `${((shown - min) / (max - min)) * 100}%` }]} />}
+        </View>
+      </View>
+    </GestureDetector>
+  );
+}
+
+/** A heading that opens what is under it, for things that are seldom needed. */
+export function Disclosure({ title, children }: { title: string; children: ReactNode }) {
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ marginTop: 20 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
+        onPress={() => {
+          tapFeedback();
+          setOpen(!open);
+        }}
+        style={({ pressed }) => [styles.disclosure, { opacity: pressed ? 0.6 : 1 }]}
+      >
+        <Txt color={open ? theme.text : theme.muted}>{title}</Txt>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={theme.muted} />
+      </Pressable>
+      {open && children}
     </View>
   );
 }
@@ -424,6 +585,24 @@ const styles = StyleSheet.create({
   focus: { outlineOffset: -2, borderRadius: RADIUS },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden' },
   trailing: { paddingHorizontal: 8, justifyContent: 'center' },
+  choices: { flexDirection: 'row', borderRadius: RADIUS, padding: 4 },
+  choice: { flex: 1, minHeight: 44, borderRadius: RADIUS - 4, alignItems: 'center', justifyContent: 'center' },
+  warmth: { minHeight: 76, borderRadius: RADIUS, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 18, gap: 12 },
+  warmthWords: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // In from the edges by half the thumb, which hangs over the ends.
+  warmthTrack: { height: WARMTH_TRACK, marginHorizontal: WARMTH_THUMB / 2 },
+  warmthThumb: {
+    position: 'absolute',
+    top: (WARMTH_TRACK - WARMTH_THUMB) / 2,
+    width: WARMTH_THUMB,
+    height: WARMTH_THUMB,
+    marginLeft: -WARMTH_THUMB / 2,
+    borderRadius: WARMTH_THUMB / 2,
+    borderWidth: 3,
+    borderColor: '#141414',
+    backgroundColor: '#FFFFFF',
+  },
+  disclosure: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
   silent: { borderWidth: 1, borderStyle: 'dashed' },
   strip: { minHeight: 52, borderRadius: RADIUS, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, marginBottom: 20 },
   toast: {
