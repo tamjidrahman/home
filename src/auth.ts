@@ -112,6 +112,21 @@ export async function accessToken(refused?: string): Promise<string> {
   return renewal;
 }
 
+/** Who is signed in, by the name Authentik has for them. */
+export async function fetchAccount(): Promise<string | null> {
+  const token = await accessToken();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const response = await httpFetch(`${SSO}/userinfo/`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal });
+    if (!response.ok) throw new Error("The sign-in server didn't say who is signed in.");
+    const { name, preferred_username: username } = await response.json();
+    return name || username || null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function endSession(): Promise<void> {
   const refresh = tokens?.refresh;
   await forget();

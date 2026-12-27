@@ -6,7 +6,7 @@ import { Button, IconButton, Txt } from '../src/ui';
 
 export default function Settings() {
   const theme = useTheme();
-  const { unreachable, signOut } = useHome();
+  const { account, unreachable, signOut } = useHome();
 
   const confirm = () => {
     if (Platform.OS === 'web') return void signOut();
@@ -25,6 +25,12 @@ export default function Settings() {
         </View>
         <Txt>Your house</Txt>
         <Txt variant="detail" color={unreachable ? theme.destructive : undefined}>{unreachable ?? 'Connected'}</Txt>
+        {account && (
+          <View style={{ marginTop: 16 }}>
+            <Txt>Signed in as</Txt>
+            <Txt variant="detail">{account}</Txt>
+          </View>
+        )}
         <View style={{ marginTop: 24 }}>
           <Button label="Sign out" onPress={confirm} />
         </View>

@@ -33,7 +33,9 @@ Still open:
 
 Decided:
 
-- On the map, terracotta is only ever the vacuum; rooms stay neutral.
+- Yellow means light: a lamp that is on. On the map it is only ever the vacuum; rooms stay
+  neutral. Anything pressed or picked is black or white.
+- The logo is always black and yellow on white, so white never touches the yellow.
 - The app shows the back door lock but can't lock or unlock it.
 - No server on the cluster for now; TestFlight replaces the dev server.
 
@@ -73,7 +75,10 @@ inside `nix develop`; `nix build` makes the installable package.
 - `src/FloorPlan.tsx`: the vacuum's map, which is also how rooms are picked.
 - `src/desktop.web.ts`: what the page asks of the Rust shell; `desktop.ts` is its
   stand-in on a phone.
+- `src/shortcuts.web.ts`: Command and comma (Control elsewhere) for Settings, Escape to close it.
 - `src-tauri/src/`: `sign_in.rs` signs in through the browser, `secrets.rs` keeps the tokens.
+- `src/theme.ts`: the colours and type (Anek Latin). `src/Logo.tsx`: the logo, which is the
+  Bangla letter ব (for বাসা, home) with a roof for its top bar.
 - `src/ui.tsx`: shared controls. `LevelRow` is the light and volume row.
 
 ## Worth knowing
@@ -84,6 +89,8 @@ inside `nix develop`; `nix build` makes the installable package.
   point the app at stand-ins, so it can be tried without switching real devices.
 - The desktop app sends its requests from Rust, so home-api needs no CORS rules. A new
   address must be added to `src-tauri/capabilities/default.json`.
+- `assets/logo.svg` is the source of the icons. `src-tauri/icons/` comes from `npx tauri icon`,
+  given the logo on a rounded white tile.
 - Check a change with `npx tsc --noEmit`, `npx expo-doctor`, and `cargo test` in `src-tauri`.
 - `home` deploys when `main` is pushed to GitHub. Forgejo's copy syncs every 8
   hours, so trigger a mirror sync there to deploy at once.

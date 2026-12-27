@@ -25,7 +25,7 @@ function DoorRow({ name, door: { state, lock_status: lock }, fresh }: { name: st
 
   return (
     <View accessible style={styles.door}>
-      <Ionicons name={icon} size={22} color={atRisk ? theme.link : theme.muted} />
+      <Ionicons name={icon} size={22} color={atRisk ? theme.text : theme.muted} />
       <Txt style={{ flex: 1 }}>{pretty(name)}</Txt>
       <Txt variant="detail" color={atRisk ? theme.text : undefined}>{words}</Txt>
     </View>

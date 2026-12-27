@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, usePathname } from 'expo-router';
 import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View, type TextProps } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextProps } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,10 +16,10 @@ export function tapFeedback() {
 }
 
 const variants = StyleSheet.create({
-  title: { fontFamily: font.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.8 },
-  heading: { fontFamily: font.semibold, fontSize: 20, lineHeight: 26, letterSpacing: -0.3 },
-  body: { fontFamily: font.medium, fontSize: 17, lineHeight: 22, letterSpacing: -0.2 },
-  detail: { fontFamily: font.regular, fontSize: 14, lineHeight: 19 },
+  title: { fontFamily: font.bold, fontSize: 36, lineHeight: 42, letterSpacing: -0.7 },
+  heading: { fontFamily: font.semibold, fontSize: 22, lineHeight: 28, letterSpacing: -0.2 },
+  body: { fontFamily: font.medium, fontSize: 18, lineHeight: 24 },
+  detail: { fontFamily: font.regular, fontSize: 15, lineHeight: 20 },
 });
 
 export function Txt({
@@ -108,21 +108,37 @@ export function Button({
   );
 }
 
-export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+/** A button that stays pressed: filled while it is on, an outline while it is off, and it says which. */
+export function Toggle({
+  text,
+  label,
+  value,
+  onChange,
+}: {
+  text: string;
+  label: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+}) {
   const theme = useTheme();
   return (
-    <Switch
+    <Pressable
+      accessibilityRole="switch"
       accessibilityLabel={label}
-      value={value}
-      onValueChange={(next) => {
+      accessibilityState={{ checked: value }}
+      aria-checked={value}
+      onPress={() => {
         tapFeedback();
-        onChange(next);
+        onChange(!value);
       }}
-      trackColor={{ true: theme.primary, false: theme.track }}
-      thumbColor={Platform.OS === 'ios' ? undefined : '#FFFFFF'}
-      ios_backgroundColor={theme.track}
-      {...(Platform.OS === 'web' && { activeThumbColor: '#FFFFFF' })}
-    />
+      style={({ pressed }) => [
+        styles.toggle,
+        { backgroundColor: value ? theme.primary : 'transparent', borderColor: value ? theme.primary : theme.muted, opacity: pressed ? 0.7 : 1 },
+      ]}
+    >
+      <Txt color={value ? theme.onPrimary : theme.muted} style={styles.toggleText} maxFontSizeMultiplier={1.2}>{text}</Txt>
+      <Txt color={value ? theme.onPrimary : theme.muted} style={styles.toggleState} maxFontSizeMultiplier={1.2}>{value ? 'On' : 'Off'}</Txt>
+    </Pressable>
   );
 }
 
@@ -134,6 +150,7 @@ export function LevelRow({
   state,
   active,
   faded,
+  fill = 'primary',
   icon,
   trailing,
   onToggle,
@@ -148,6 +165,8 @@ export function LevelRow({
   state: string;
   active: boolean;
   faded?: boolean;
+  /** What the level is drawn in while active. Yellow is only for light. */
+  fill?: 'primary' | 'accent';
   icon?: IconName;
   trailing?: ReactNode;
   onToggle?: () => void;
@@ -214,46 +233,59 @@ export function LevelRow({
   const words = drag === null ? state : `${drag}%`;
   const lively = active || drag !== null;
 
+  const bright = lively && !(faded && drag === null);
+  const filled = !bright ? theme.track : fill === 'accent' ? theme.accent : theme.primary;
+  const onFilled = !bright ? theme.text : fill === 'accent' ? theme.onAccent : theme.onPrimary;
+  const content = (color: string) => (
+    <>
+      <Txt color={color} numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Txt>
+      {icon && <Ionicons name={icon} size={16} color={color} />}
+      <View style={{ flex: 1 }} />
+      <Txt color={color} style={{ fontFamily: font.semibold }}>{words}</Txt>
+    </>
+  );
+
   return (
-    <View style={[styles.level, { backgroundColor: theme.card }]} onLayout={(e) => setWidth(Math.max(1, e.nativeEvent.layout.width))}>
-      {shown > 0 && (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.fill,
-            { width: `${shown}%`, backgroundColor: theme.track, borderBottomColor: theme.primary },
-            faded && drag === null && { opacity: 0.4, borderBottomWidth: 0 },
-          ]}
-        />
-      )}
-      <GestureDetector gesture={Gesture.Race(pan, tap)}>
-        <View
-          accessible
-          accessibilityRole="adjustable"
-          accessibilityLabel={`${name} ${kind}`}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={shown}
-          aria-valuetext={words}
-          // React Native's own types leave out what a browser says about a key.
-          {...(Platform.OS === 'web' && (keys as object))}
-          accessibilityActions={[
-            { name: 'increment' },
-            { name: 'decrement' },
-            ...(onToggle ? [{ name: 'activate', label: active ? 'Turn off' : 'Turn on' }] : []),
-          ]}
-          onAccessibilityAction={({ nativeEvent: { actionName } }) => {
-            if (actionName === 'activate') toggle();
-            else if (level !== null) onCommit(clamp(level + (actionName === 'increment' ? 10 : -10)));
-          }}
-          style={[styles.levelContent, trailing ? { paddingRight: 60 } : null, Platform.OS === 'web' && styles.focus]}
-        >
-          <Txt color={lively ? theme.text : theme.muted} numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Txt>
-          {icon && <Ionicons name={icon} size={16} color={theme.link} />}
-          <View style={{ flex: 1 }} />
-          <Txt color={lively ? theme.text : theme.muted}>{words}</Txt>
-        </View>
-      </GestureDetector>
+    <View style={[styles.level, { backgroundColor: theme.card }]}>
+      <View style={styles.slider} onLayout={(e) => setWidth(Math.max(1, e.nativeEvent.layout.width))}>
+        <GestureDetector gesture={Gesture.Race(pan, tap)}>
+          <View
+            accessible
+            accessibilityRole="adjustable"
+            accessibilityLabel={`${name} ${kind}`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={shown}
+            aria-valuetext={words}
+            // React Native's own types leave out what a browser says about a key.
+            {...(Platform.OS === 'web' && (keys as object))}
+            accessibilityActions={[
+              { name: 'increment' },
+              { name: 'decrement' },
+              ...(onToggle ? [{ name: 'activate', label: active ? 'Turn off' : 'Turn on' }] : []),
+            ]}
+            onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+              if (actionName === 'activate') toggle();
+              else if (level !== null) onCommit(clamp(level + (actionName === 'increment' ? 10 : -10)));
+            }}
+            style={[styles.levelContent, Platform.OS === 'web' && styles.focus]}
+          >
+            {content(lively ? theme.text : theme.muted)}
+          </View>
+        </GestureDetector>
+        {/* The same words again in the fill's own colour, cut off where it ends, so they read on both sides of its edge. */}
+        {shown > 0 && (
+          <View
+            pointerEvents="none"
+            aria-hidden
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[styles.fill, { width: `${shown}%`, backgroundColor: filled }]}
+          >
+            <View style={[styles.levelContent, { width }]}>{content(onFilled)}</View>
+          </View>
+        )}
+      </View>
       {trailing && <View style={styles.trailing}>{trailing}</View>}
     </View>
   );
@@ -318,7 +350,7 @@ function WarningStrip() {
       onPress={() => router.navigate('/house')}
       style={({ pressed }) => [styles.strip, { backgroundColor: pressed ? theme.track : theme.card }]}
     >
-      <Ionicons name="lock-open-outline" size={20} color={theme.link} />
+      <Ionicons name="lock-open-outline" size={20} color={theme.text} />
       <Txt style={{ flex: 1, fontSize: 16 }}>{warning}</Txt>
       <Ionicons name="chevron-forward" size={18} color={theme.muted} />
     </Pressable>
@@ -347,7 +379,8 @@ export function Screen({ title, subtitle, children }: { title: string; subtitle?
               <Txt variant="detail">{subtitle}</Txt>
             ) : null}
           </View>
-          <IconButton icon="settings-outline" label="Settings" onPress={() => router.push('/settings')} />
+          {/* Where there is a sidebar, it is at the foot of that. */}
+          {!wide && <IconButton icon="settings-outline" label="Settings" onPress={() => router.push('/settings')} />}
         </View>
         {home ? (
           <View pointerEvents={fresh ? 'auto' : 'none'} style={{ opacity: fresh ? 1 : 0.45 }}>
@@ -378,15 +411,19 @@ const styles = StyleSheet.create({
   wide: { width: '100%', maxWidth: 1040, alignSelf: 'center' },
   columns: { flexDirection: 'row', gap: 32, alignItems: 'flex-start' },
   header: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 20, marginRight: -10 },
-  button: { minHeight: 48, borderRadius: RADIUS, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: 52, borderRadius: RADIUS, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
   group: { borderRadius: RADIUS, paddingHorizontal: 16, overflow: 'hidden' },
   section: { marginTop: 32, marginBottom: 12 },
-  level: { minHeight: 60, borderRadius: RADIUS, overflow: 'hidden' },
+  toggle: { flexGrow: 1, minHeight: 44, alignSelf: 'stretch', borderRadius: RADIUS, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  toggleText: { fontSize: 13, lineHeight: 17 },
+  toggleState: { fontFamily: font.bold, fontSize: 17, lineHeight: 21 },
+  level: { minHeight: 60, borderRadius: RADIUS, overflow: 'hidden', flexDirection: 'row' },
+  slider: { flex: 1 },
   levelContent: { flexGrow: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   // Drawn inside, where the row's own edge doesn't cut it off.
   focus: { outlineOffset: -2, borderRadius: RADIUS },
-  fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderBottomWidth: 3 },
-  trailing: { position: 'absolute', right: 8, top: 0, bottom: 0, justifyContent: 'center' },
+  fill: { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden' },
+  trailing: { paddingHorizontal: 8, justifyContent: 'center' },
   silent: { borderWidth: 1, borderStyle: 'dashed' },
   strip: { minHeight: 52, borderRadius: RADIUS, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, marginBottom: 20 },
   toast: {

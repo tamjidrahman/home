@@ -2,13 +2,14 @@ import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 import { fetchHome, invoke, silent, type Command, type Home, type Kind } from './api';
-import { endSession, redeem, restore, SignedOutError } from './auth';
+import { endSession, fetchAccount, redeem, restore, SignedOutError } from './auth';
 import { pretty } from './theme';
 
 const POLL_MS = 2000;
 // Some devices report a change a few seconds after accepting it.
 const HOLD_MS = 5000;
 const FAILURE_MS = 5000;
+const ACCOUNT_RETRY_MS = 30_000;
 // One missed reading is a blip; two in a row means the readings are stale.
 const MISSES_BEFORE_STALE = 2;
 
@@ -20,6 +21,8 @@ type HomeContext = {
   signedIn: boolean | undefined;
   /** Why the last sign-in ended, when it wasn't the person's doing. */
   ended: string | null;
+  /** The name of who is signed in, once it is known. */
+  account: string | null;
   home: Home | undefined;
   fresh: boolean;
   // Why Home Assistant can't be read, and the last command that failed.
@@ -69,6 +72,7 @@ function withChanges(home: Home, changes: Change[]): Home {
 export function HomeProvider({ children }: { children: ReactNode }) {
   const [signedIn, setSignedIn] = useState<boolean>();
   const [ended, setEnded] = useState<string | null>(null);
+  const [account, setAccount] = useState<string | null>(null);
   const [reading, setReading] = useState<Home>();
   const [changes, setChanges] = useState<Change[]>([]);
   const [unreachable, setUnreachable] = useState<string | null>(null);
@@ -83,6 +87,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
     await endSession();
     setSignedIn(false);
     setEnded(null);
+    setAccount(null);
     setReading(undefined);
     setChanges([]);
     setUnreachable(null);
@@ -131,6 +136,25 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   }, [signedIn, signOut]);
 
   useEffect(() => {
+    if (!signedIn) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const load = async () => {
+      try {
+        const name = await fetchAccount();
+        if (!stopped) setAccount(name);
+      } catch {
+        if (!stopped) timer = setTimeout(load, ACCOUNT_RETRY_MS);
+      }
+    };
+    load();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [signedIn]);
+
+  useEffect(() => {
     if (!failure) return;
     const timer = setTimeout(() => setFailure(null), FAILURE_MS);
     return () => clearTimeout(timer);
@@ -171,8 +195,8 @@ export function HomeProvider({ children }: { children: ReactNode }) {
 
   const home = useMemo(() => reading && withChanges(reading, changes), [reading, changes]);
   const value = useMemo(
-    () => ({ signedIn, ended, home, fresh: !unreachable, unreachable, failure, signIn, signOut, run }),
-    [signedIn, ended, home, unreachable, failure, signIn, signOut, run],
+    () => ({ signedIn, ended, account, home, fresh: !unreachable, unreachable, failure, signIn, signOut, run }),
+    [signedIn, ended, account, home, unreachable, failure, signIn, signOut, run],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

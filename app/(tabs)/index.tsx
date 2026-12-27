@@ -5,7 +5,6 @@ import { useHome } from '../../src/home';
 import { pretty } from '../../src/theme';
 import { Button, Columns, LevelRow, Screen, SilentRow, Toggle, Txt } from '../../src/ui';
 
-// Wide enough for the iOS switch.
 const AUTO_WIDTH = 64;
 
 // Rooms that share an automation switch together, so they share one toggle.
@@ -46,6 +45,7 @@ function LightRow({ name, light }: { name: string; light: Light }) {
       kind="light"
       level={level}
       active={on}
+      fill="accent"
       state={!on ? 'Off' : level === null ? 'On' : `${level}%`}
       onToggle={() => setPower(!on)}
       onCommit={setLevel}
@@ -60,9 +60,10 @@ function AutoToggle({ names, status }: { names: string[]; status: string }) {
   return (
     <View style={styles.auto}>
       {silent(status) ? (
-        <Txt variant="detail" accessibilityLabel={`${label}, not answering`}>–</Txt>
+        <Txt variant="detail" accessibilityLabel={`${label}, not answering`} style={styles.unread}>–</Txt>
       ) : (
         <Toggle
+          text="Auto"
           label={label}
           value={status === 'on'}
           onChange={(next) =>
@@ -96,21 +97,18 @@ export default function Lights() {
     <Screen title="Lights" subtitle={lit.length ? `${lit.length} of ${entries.length} on` : 'All off'}>
       <Columns items={automations} rows={(names) => names.length}>
         {(shown) => (
-          <>
-            <Txt variant="detail" style={styles.autoHeading}>Auto</Txt>
-            <View style={{ gap: 8 }}>
-              {shown.map((names) => (
-                <View key={names[0]} style={styles.automation}>
-                  <View style={{ flex: 1, gap: 8 }}>
-                    {names.map((name) => (
-                      <LightRow key={name} name={name} light={lights[name]} />
-                    ))}
-                  </View>
-                  <AutoToggle names={names} status={lights[names[0]].autolight_status} />
+          <View style={{ gap: 8 }}>
+            {shown.map((names) => (
+              <View key={names[0]} style={styles.automation}>
+                <View style={{ flex: 1, gap: 8 }}>
+                  {names.map((name) => (
+                    <LightRow key={name} name={name} light={lights[name]} />
+                  ))}
                 </View>
-              ))}
-            </View>
-          </>
+                <AutoToggle names={names} status={lights[names[0]].autolight_status} />
+              </View>
+            ))}
+          </View>
         )}
       </Columns>
       <View style={{ marginTop: 16 }}>
@@ -121,7 +119,7 @@ export default function Lights() {
 }
 
 const styles = StyleSheet.create({
-  autoHeading: { width: AUTO_WIDTH, alignSelf: 'flex-end', textAlign: 'center', marginBottom: 6 },
-  automation: { flexDirection: 'row', gap: 12 },
-  auto: { width: AUTO_WIDTH, alignItems: 'center', justifyContent: 'center' },
+  automation: { flexDirection: 'row', gap: 8 },
+  auto: { width: AUTO_WIDTH, justifyContent: 'center' },
+  unread: { textAlign: 'center' },
 });

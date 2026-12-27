@@ -79,7 +79,7 @@ export function Climate({ name, state }: { name: string; state: Thermostat }) {
         <View>
           <Txt style={styles.inside} maxFontSizeMultiplier={1.2}>{temperature == null ? '–' : `${Math.round(temperature)}°`}</Txt>
           <Txt variant="detail">
-            Inside, <Txt variant="detail" color={working ? theme.link : undefined}>{doing(state)}</Txt>
+            Inside, <Txt variant="detail" color={working ? theme.text : undefined}>{doing(state)}</Txt>
           </Txt>
         </View>
         {!range && target != null && (
@@ -104,7 +104,7 @@ export function Climate({ name, state }: { name: string; state: Thermostat }) {
 
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  inside: { fontFamily: font.semibold, fontSize: 56, lineHeight: 60, letterSpacing: -2 },
+  inside: { fontFamily: font.bold, fontSize: 60, lineHeight: 66, letterSpacing: -2 },
   stepper: { flexDirection: 'row', alignItems: 'center' },
-  setpoint: { fontFamily: font.semibold, fontSize: 28, lineHeight: 34, letterSpacing: -0.6, minWidth: 72, textAlign: 'center' },
+  setpoint: { fontFamily: font.semibold, fontSize: 30, lineHeight: 36, letterSpacing: -0.6, minWidth: 72, textAlign: 'center' },
 });

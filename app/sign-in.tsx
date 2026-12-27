@@ -1,11 +1,12 @@
 import { useAuthRequest } from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Image, Linking, Platform, View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authorizeUrl, authRequest, discovery } from '../src/auth';
 import { cancelBrowserSignIn, isDesktop, signInWithBrowser } from '../src/desktop';
 import { useHome } from '../src/home';
+import { Logo } from '../src/Logo';
 import { GUTTER, useTheme, useWide } from '../src/theme';
 import { Button, Txt } from '../src/ui';
 
@@ -96,9 +97,11 @@ export default function SignIn() {
         ...(wide && { justifyContent: 'center', width: 400, alignSelf: 'center' }),
       }}
     >
-      <Image source={require('../assets/mark.png')} style={{ width: 40, height: 40, marginBottom: 24 }} accessibilityIgnoresInvertColors />
+      <View style={{ alignSelf: 'flex-start', marginBottom: 24 }}>
+        <Logo size={72} />
+      </View>
       <Txt variant="title">Your house</Txt>
-      <Txt variant="detail" style={{ marginTop: 8, fontSize: 16, lineHeight: 23 }}>
+      <Txt variant="detail" style={{ marginTop: 8, fontSize: 17, lineHeight: 24 }}>
         Lights, music, heating and doors. Works on your home network.
       </Txt>
       <View style={wide ? { height: 32 } : { flex: 1 }} />

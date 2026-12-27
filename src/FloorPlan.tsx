@@ -37,7 +37,7 @@ function rounded(outline: Point[], scale: number): string {
   return `${corners.join('')}Z`;
 }
 
-/** Terracotta is kept for the vacuum, so it is the first thing seen. */
+/** Yellow is kept for the vacuum, so it is the first thing seen. */
 function Robot({ at: [x, y], working }: { at: Point; working: boolean }) {
   const theme = useTheme();
   const left = useSharedValue(x);
@@ -53,12 +53,12 @@ function Robot({ at: [x, y], working }: { at: Point; working: boolean }) {
   }, [breath, working]);
 
   const place = useAnimatedStyle(() => ({ transform: [{ translateX: left.value - HALO / 2 }, { translateY: top.value - HALO / 2 }] }));
-  const halo = useAnimatedStyle(() => ({ opacity: 0.18 + breath.value * 0.14, transform: [{ scale: 0.8 + breath.value * 0.2 }] }));
+  const halo = useAnimatedStyle(() => ({ opacity: 0.4 + breath.value * 0.2, transform: [{ scale: 0.8 + breath.value * 0.2 }] }));
 
   return (
     <Animated.View pointerEvents="none" style={[styles.robot, place]}>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.halo, { backgroundColor: theme.primary }, halo]} />
-      <View style={[styles.body, { backgroundColor: theme.primary, borderColor: theme.bg }]} />
+      <Animated.View style={[StyleSheet.absoluteFill, styles.halo, { backgroundColor: theme.accent }, halo]} />
+      <View style={[styles.body, { backgroundColor: theme.accent, borderColor: theme.onAccent }]} />
     </Animated.View>
   );
 }
@@ -149,7 +149,7 @@ export function FloorPlan({
 
 const styles = StyleSheet.create({
   label: { position: 'absolute', height: LABEL_HEIGHT, alignItems: 'center', justifyContent: 'center' },
-  labelText: { fontSize: 12, lineHeight: 15, textAlign: 'center' },
+  labelText: { fontSize: 13, lineHeight: 16, textAlign: 'center' },
   dock: { position: 'absolute', width: DOCK, height: DOCK, borderRadius: 6, borderWidth: 1.5 },
   robot: { position: 'absolute', left: 0, top: 0, width: HALO, height: HALO, alignItems: 'center', justifyContent: 'center' },
   halo: { borderRadius: HALO / 2 },
