@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+web-build/
+*.log
+.DS_Store
+.env
+
+# Desktop build
+src-tauri/target/
+src-tauri/gen/
+result
