@@ -30,6 +30,7 @@ os.environ["HOMEASSISTANT_URL"] = "http://ha.test"
 CONFIG = toml.load(os.environ["HOME_CONFIG_PATH"])
 ENTITIES = [
     *(light[key] for light in CONFIG["lights"] for key in ("entity_id", "automation")),
+    CONFIG["adaptive_lighting"]["entity_id"],
     *(speaker["entity_id"] for speaker in CONFIG["speakers"]),
     CONFIG["thermostat"]["entity_id"],
     CONFIG["vacuum"]["entity_id"],
@@ -246,6 +247,45 @@ def test_an_unavailable_speaker_does_not_fail_the_others(ha):
     assert speakers["kitchen"]["volume"] is None
 
 
+# Intent: an app can change how warm a light is, within what that light can do.
+def test_the_color_temperature_reaches_the_light(ha):
+    reply = http.post("/light/set_color_temp?light=office&kelvin=2700", headers=sign_in())
+
+    assert reply.status_code == 200
+    assert ha.calls == [
+        ("POST", "/api/services/light/turn_on", SERVER_TOKEN, {"entity_id": "light.office", "color_temp_kelvin": 2700})
+    ]
+
+
+def test_the_home_gives_each_light_its_color_temperature(ha):
+    readings = {"color_temp_kelvin": 2202, "min_color_temp_kelvin": 2202, "max_color_temp_kelvin": 6535}
+    ha.changed = {
+        "light.office": {"state": "on", "attributes": {"brightness": 120, **readings}},
+        "light.entryway": {"state": "on", "attributes": {"supported_color_modes": ["onoff"]}},
+    }
+
+    lights = http.get("/home", headers=sign_in()).json()["light"]
+
+    assert {key: lights["office"][key] for key in readings} == readings
+    assert {key: lights["entryway"][key] for key in readings} == dict.fromkeys(readings)
+
+
+# Intent: an app can stop Adaptive Lighting from changing a light someone has set.
+@pytest.mark.parametrize("command", ["on", "off"])
+def test_adaptive_lighting_is_switched_for_the_house(ha, command):
+    assert http.post(f"/adaptive_lighting/{command}", headers=sign_in()).status_code == 200
+    assert ha.calls == [
+        ("POST", f"/api/services/switch/turn_{command}", SERVER_TOKEN, {"entity_id": "switch.adaptive_lighting_adaptive_lighting"})
+    ]
+
+
+@pytest.mark.parametrize("word", ["on", "off", "unavailable"])
+def test_the_home_says_whether_adaptive_lighting_is_on(ha, word):
+    ha.changed = {"switch.adaptive_lighting_adaptive_lighting": {"state": word, "attributes": {}}}
+
+    assert http.get("/home", headers=sign_in()).json()["adaptive_lighting"] == {"house": {"status": word}}
+
+
 # Intent: the page's brightness slider reaches the light.
 def test_brightness_reaches_home_assistant(ha):
     reply = http.post("/light/set?light=office&brightness=128", headers=sign_in())
@@ -313,7 +353,7 @@ def test_the_home_is_one_read(ha):
     assert [(method, path) for method, path, _, _ in ha.calls] == [("GET", "/api/states")]
     home = reply.json()
     assert {kind: len(devices) for kind, devices in home.items()} == {
-        "light": 6, "speaker": 4, "thermostat": 1, "vacuum": 1, "door": 2
+        "light": 6, "adaptive_lighting": 1, "speaker": 4, "thermostat": 1, "vacuum": 1, "door": 2
     }
     assert home["light"]["office"]["brightness"] == 120
     assert home["door"] == {

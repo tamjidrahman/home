@@ -43,7 +43,11 @@ class Light(Commandable):
             "status": raw_status["state"],
             "autolight_status": autolight_status["state"],
             "brightness": raw_status["attributes"].get("brightness"),
-            "color_temp": raw_status["attributes"].get("color_temp"),
+            # Kelvin. The current one is null while the light is off, and all three
+            # are null for a light that can't change it.
+            "color_temp_kelvin": raw_status["attributes"].get("color_temp_kelvin"),
+            "min_color_temp_kelvin": raw_status["attributes"].get("min_color_temp_kelvin"),
+            "max_color_temp_kelvin": raw_status["attributes"].get("max_color_temp_kelvin"),
         }
 
     def toggle(self):
@@ -87,6 +91,20 @@ class Light(Commandable):
         """
         return client.command_service(
             "light", "turn_on", {"entity_id": self.entity_id, "brightness": brightness}
+        )
+
+    def set_color_temp(self, kelvin: int):
+        """
+        Set how warm or cool the light is, turning it on.
+
+        Args:
+            kelvin (int): Lower is warmer. Each light's own range is in its status.
+
+        Returns:
+            dict: The result of the turn on command.
+        """
+        return client.command_service(
+            "light", "turn_on", {"entity_id": self.entity_id, "color_temp_kelvin": kelvin}
         )
 
     def enable_autolights(self):

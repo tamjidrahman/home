@@ -23,6 +23,10 @@ automation = "automation.entryway_light_on_occupancy_or_door_open"
 entity_id = "light.office"
 automation = "automation.office_lights_on_occupancy"
 
+# Adaptive Lighting configuration
+[adaptive_lighting]
+entity_id = "switch.adaptive_lighting_adaptive_lighting"
+
 # Speaker configurations
 [[speakers]]
 entity_id = "media_player.living_room"

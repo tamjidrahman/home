@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from homeassistant import client
+from homeassistant.adaptive_lighting import AdaptiveLighting
 from homeassistant.commandable import CommandableGroup
 from homeassistant.door import Door
 from homeassistant.floorplan import floor_plan
@@ -298,6 +299,7 @@ def home():
 
     return {
         "light": {device.name: light(device) for device in lights},
+        "adaptive_lighting": {device.name: device._reading(raw(device.entity_id)) for device in adaptive_lightings},
         "speaker": {device.name: speaker(device) for device in speakers},
         "thermostat": {device.name: thermostat(device) for device in thermostats},
         "vacuum": {device.name: vacuum(device) for device in vacuums},
@@ -308,6 +310,10 @@ def home():
 """ Lights """
 lights = [Light(light["entity_id"], light["automation"]) for light in config["lights"]]
 register_routes("light", lights, app)
+
+""" Adaptive Lighting """
+adaptive_lightings = [AdaptiveLighting(config["adaptive_lighting"]["entity_id"])]
+register_routes("adaptive_lighting", adaptive_lightings, app)
 
 """ Speakers """
 speakers = [Speaker(s["entity_id"]) for s in config["speakers"]]
