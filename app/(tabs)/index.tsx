@@ -1,11 +1,14 @@
-import { Fragment, useMemo } from 'react';
+import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { silent, type Light } from '../../src/api';
 import { useHome } from '../../src/home';
 import { pretty } from '../../src/theme';
-import { Button, Divider, Group, LevelRow, Screen, SectionHeading, SilentRow, Toggle, Txt } from '../../src/ui';
+import { Button, LevelRow, Screen, SilentRow, Toggle, Txt } from '../../src/ui';
 
-// Rooms that share an automation switch together, so they are one row.
+// Wide enough for the iOS switch.
+const AUTO_WIDTH = 64;
+
+// Rooms that share an automation switch together, so they share one toggle.
 function byAutomation(lights: Record<string, Light>): string[][] {
   const groups: Record<string, string[]> = {};
   for (const [name, { automation }] of Object.entries(lights)) (groups[automation] ??= []).push(name);
@@ -50,6 +53,31 @@ function LightRow({ name, light }: { name: string; light: Light }) {
   );
 }
 
+/** Sits beside every light its automation controls. */
+function AutoToggle({ names, status }: { names: string[]; status: string }) {
+  const { run } = useHome();
+  const label = `Automatic lighting, ${pretty(names.join(' and '))}`;
+  return (
+    <View style={styles.auto}>
+      {silent(status) ? (
+        <Txt variant="detail" accessibilityLabel={`${label}, not answering`}>–</Txt>
+      ) : (
+        <Toggle
+          label={label}
+          value={status === 'on'}
+          onChange={(next) =>
+            run('automatic lighting', [{ kind: 'light', command: next ? 'enable_autolights' : 'disable_autolights', names: [names[0]] }], {
+              kind: 'light',
+              names,
+              set: { autolight_status: next ? 'on' : 'off' },
+            })
+          }
+        />
+      )}
+    </View>
+  );
+}
+
 export default function Lights() {
   const { home, run } = useHome();
   const lights = home?.light ?? {};
@@ -66,49 +94,28 @@ export default function Lights() {
 
   return (
     <Screen title="Lights" subtitle={lit.length ? `${lit.length} of ${entries.length} on` : 'All off'}>
+      <Txt variant="detail" style={styles.autoHeading}>Auto</Txt>
       <View style={{ gap: 8 }}>
-        {entries.map(([name, light]) => (
-          <LightRow key={name} name={name} light={light} />
+        {automations.map((names) => (
+          <View key={names[0]} style={styles.automation}>
+            <View style={{ flex: 1, gap: 8 }}>
+              {names.map((name) => (
+                <LightRow key={name} name={name} light={lights[name]} />
+              ))}
+            </View>
+            <AutoToggle names={names} status={lights[names[0]].autolight_status} />
+          </View>
         ))}
       </View>
       <View style={{ marginTop: 16 }}>
         <Button label="Turn all off" disabled={!lit.length} onPress={allOff} />
       </View>
-
-      <SectionHeading title="Automatic lighting" />
-      <Group>
-        {automations.map((names, i) => {
-          const auto = lights[names[0]].autolight_status;
-          const label = pretty(names.join(' and '));
-          return (
-            <Fragment key={names[0]}>
-              {i > 0 && <Divider />}
-              <View style={styles.auto}>
-                <Txt style={{ flex: 1 }}>{label}</Txt>
-                {silent(auto) ? (
-                  <Txt variant="detail">Not answering</Txt>
-                ) : (
-                  <Toggle
-                    label={`Automatic lighting, ${label}`}
-                    value={auto === 'on'}
-                    onChange={(next) =>
-                      run('automatic lighting', [{ kind: 'light', command: next ? 'enable_autolights' : 'disable_autolights', names: [names[0]] }], {
-                        kind: 'light',
-                        names,
-                        set: { autolight_status: next ? 'on' : 'off' },
-                      })
-                    }
-                  />
-                )}
-              </View>
-            </Fragment>
-          );
-        })}
-      </Group>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  auto: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  autoHeading: { width: AUTO_WIDTH, alignSelf: 'flex-end', textAlign: 'center', marginBottom: 6 },
+  automation: { flexDirection: 'row', gap: 12 },
+  auto: { width: AUTO_WIDTH, alignItems: 'center', justifyContent: 'center' },
 });

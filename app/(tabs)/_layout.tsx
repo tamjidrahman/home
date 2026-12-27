@@ -1,12 +1,14 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { StyleSheet } from 'react-native';
 import { font, useTheme } from '../../src/theme';
 import type { IconName } from '../../src/ui';
 
-const TABS: { name: string; title: string; icon: IconName; active: IconName }[] = [
+// Ionicons has no vacuum, so that tab names no icon and gets one from another set.
+const TABS: { name: string; title: string; icon?: IconName; active?: IconName }[] = [
   { name: 'index', title: 'Lights', icon: 'bulb-outline', active: 'bulb' },
   { name: 'music', title: 'Music', icon: 'musical-notes-outline', active: 'musical-notes' },
+  { name: 'vacuum', title: 'Vacuum' },
   { name: 'house', title: 'House', icon: 'home-outline', active: 'home' },
 ];
 
@@ -33,7 +35,11 @@ export default function TabsLayout() {
           name={name}
           options={{
             title,
-            tabBarIcon: ({ focused }) => <Ionicons name={focused ? active : icon} size={23} color={focused ? theme.link : theme.muted} />,
+            tabBarIcon: ({ focused }) => {
+              const color = focused ? theme.link : theme.muted;
+              const shown = focused ? active : icon;
+              return shown ? <Ionicons name={shown} size={23} color={color} /> : <MaterialCommunityIcons name="robot-vacuum" size={23} color={color} />;
+            },
           }}
         />
       ))}

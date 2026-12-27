@@ -6,7 +6,6 @@ import { Climate } from '../../src/Climate';
 import { useHome, useWarning } from '../../src/home';
 import { pretty, useTheme } from '../../src/theme';
 import { Divider, Group, Screen, SectionHeading, Txt, type IconName } from '../../src/ui';
-import { Vacuum } from '../../src/Vacuum';
 
 function DoorRow({ name, door: { state, lock_status: lock }, fresh }: { name: string; door: Door; fresh: boolean }) {
   const theme = useTheme();
@@ -61,9 +60,6 @@ export default function House() {
           </Fragment>
         ))}
       </Group>
-      {Object.entries(home?.vacuum ?? {}).map(([name, vacuum]) => (
-        <Vacuum key={name} name={name} vacuum={vacuum} />
-      ))}
     </Screen>
   );
 }

@@ -3,7 +3,13 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { silent, type Command, type Vacuum as VacuumState } from './api';
 import { useHome } from './home';
 import { pretty, RADIUS, useTheme } from './theme';
-import { Button, SectionHeading, SilentRow, tapFeedback, Txt } from './ui';
+import { Button, SilentRow, tapFeedback, Txt } from './ui';
+
+export function vacuumWords(status: string): string {
+  if (silent(status)) return 'Not answering';
+  if (status === 'error') return 'Needs help';
+  return status === 'returning' ? 'Heading home' : pretty(status);
+}
 
 export function Vacuum({ name, vacuum }: { name: string; vacuum: VacuumState }) {
   const theme = useTheme();
@@ -11,14 +17,7 @@ export function Vacuum({ name, vacuum }: { name: string; vacuum: VacuumState }) 
   const [picked, setPicked] = useState<string[]>([]);
   const { status, rooms, can_pause, can_return } = vacuum;
 
-  if (silent(status)) {
-    return (
-      <>
-        <SectionHeading title="Vacuum" />
-        <SilentRow name="Vacuum" />
-      </>
-    );
-  }
+  if (silent(status)) return <SilentRow name="Vacuum" />;
 
   const cleaning = status === 'cleaning';
   const paused = status === 'paused';
@@ -56,11 +55,6 @@ export function Vacuum({ name, vacuum }: { name: string; vacuum: VacuumState }) 
 
   return (
     <>
-      <SectionHeading
-        title="Vacuum"
-        detail={failed ? 'Needs help' : status === 'returning' ? 'Heading home' : pretty(status)}
-        detailColor={failed ? theme.destructive : undefined}
-      />
       {idle && rooms.length > 0 && (
         <View style={styles.rooms}>
           {rooms.map((room) => {

@@ -255,13 +255,8 @@ export function Divider() {
   return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />;
 }
 
-export function SectionHeading({ title, detail, detailColor }: { title: string; detail?: string; detailColor?: string }) {
-  return (
-    <View style={styles.section}>
-      <Txt variant="heading" style={{ flex: 1 }} accessibilityRole="header">{title}</Txt>
-      {detail && <Txt variant="detail" color={detailColor}>{detail}</Txt>}
-    </View>
-  );
+export function SectionHeading({ title }: { title: string }) {
+  return <Txt variant="heading" style={styles.section} accessibilityRole="header">{title}</Txt>;
 }
 
 function WarningStrip() {
@@ -333,7 +328,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 20, marginRight: -10 },
   button: { minHeight: 48, borderRadius: RADIUS, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
   group: { borderRadius: RADIUS, paddingHorizontal: 16, overflow: 'hidden' },
-  section: { flexDirection: 'row', alignItems: 'baseline', marginTop: 32, marginBottom: 12 },
+  section: { marginTop: 32, marginBottom: 12 },
   level: { minHeight: 60, borderRadius: RADIUS, overflow: 'hidden' },
   levelContent: { flexGrow: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderBottomWidth: 3 },
