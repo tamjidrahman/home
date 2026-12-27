@@ -1,5 +1,6 @@
 import { makeRedirectUri } from 'expo-auth-session';
 import { httpFetch, isDesktop } from './desktop';
+import { isPage } from './page';
 import { getItem, removeItem, setItem } from './storage';
 
 const SSO = process.env.EXPO_PUBLIC_SSO_URL ?? 'https://sso.tamjid.io/application/o';
@@ -83,6 +84,7 @@ async function forget(): Promise<void> {
 }
 
 export async function restore(): Promise<boolean> {
+  if (isPage) return true;
   // Earlier versions kept a Home Assistant token on the phone.
   await Promise.all(['home.token', 'home.server'].map(removeItem));
   const [access, refresh, expires] = await Promise.all([ACCESS_KEY, REFRESH_KEY, EXPIRES_KEY].map(getItem));
@@ -114,6 +116,11 @@ export async function accessToken(refused?: string): Promise<string> {
 
 /** Who is signed in, by the name Authentik has for them. */
 export async function fetchAccount(): Promise<string | null> {
+  if (isPage) {
+    const response = await fetch('/whoami', { redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!response.ok) throw new Error("The page didn't say who is signed in.");
+    return (await response.json()).name;
+  }
   const token = await accessToken();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);

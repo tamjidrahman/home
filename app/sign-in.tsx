@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authorizeUrl, authRequest, discovery } from '../src/auth';
 import { cancelBrowserSignIn, isDesktop, signInWithBrowser } from '../src/desktop';
 import { useHome } from '../src/home';
+import { isPage } from '../src/page';
 import { Logo } from '../src/Logo';
 import { GUTTER, useTheme, useWide } from '../src/theme';
 import { Button, Txt } from '../src/ui';
@@ -73,6 +74,17 @@ function DesktopSignIn() {
   );
 }
 
+/** Only a full load reaches Authentik's sign-in, which stands in front of the page. */
+function PageSignIn() {
+  const { ended } = useHome();
+  return (
+    <>
+      <Problem>{ended}</Problem>
+      <Button primary label="Sign in" onPress={() => window.location.assign('/')} />
+    </>
+  );
+}
+
 function OpenInExpoGo() {
   return (
     <>
@@ -105,7 +117,7 @@ export default function SignIn() {
         Lights, music, heating and doors. Works on your home network.
       </Txt>
       <View style={wide ? { height: 32 } : { flex: 1 }} />
-      {isDesktop ? <DesktopSignIn /> : BLOCKED ? <OpenInExpoGo /> : <SignInButton />}
+      {isDesktop ? <DesktopSignIn /> : isPage ? <PageSignIn /> : BLOCKED ? <OpenInExpoGo /> : <SignInButton />}
     </View>
   );
 }

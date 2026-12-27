@@ -1,8 +1,8 @@
 # basha (iOS and desktop)
 
 The house on a phone and a desktop, from one Expo codebase. The desktop app is a
-Rust shell (Tauri, in `src-tauri/`) around the same screens. It is meant to
-replace home.basha.cloud too, which is still its own page in `home/home-ui`.
+Rust shell (Tauri, in `src-tauri/`) around the same screens, and home.basha.cloud
+is the same code built as a page.
 
 Signs in to Authentik in the browser
 (OAuth code flow with PKCE) and talks to home-api with the token that gives. The
@@ -23,8 +23,6 @@ server. The Authentik application it needs is described in `home/README.md`.
 
 Still open:
 
-- Move home.basha.cloud onto this code. Still missing here: the page's own
-  sign-in and proxy, its separate words for each kind of outage, and the menu links.
 - Check that the `home-mobile` application in Authentik is bound to the same
   people as the home page. With no binding, every Authentik account gets in.
 - The `home` repo's old "Deploy to AWS App Runner" workflow on GitHub still
@@ -67,6 +65,16 @@ npm run desktop:build   # on a Mac, leaves basha.app and a .dmg in src-tauri/tar
 A Mac needs Node, Rust (`rustup`) and `xcode-select --install`. On NixOS, run them
 inside `nix develop`; `nix build` makes the installable package.
 
+## home.basha.cloud
+
+```bash
+scripts/export-page.sh ../home   # a checkout of the `home` repo
+```
+
+That builds the page into `home/home-ui/web`; commit and push it there to deploy.
+Authentik signs people in before the page loads, and `home/home-ui/server.mjs`
+speaks to home-api for it, so the page holds no token.
+
 ## Layout
 
 - `src/auth.ts`: the Authentik sign-in, and renewing it.
@@ -75,6 +83,7 @@ inside `nix develop`; `nix build` makes the installable package.
 - `src/FloorPlan.tsx`: the vacuum's map, which is also how rooms are picked.
 - `src/desktop.web.ts`: what the page asks of the Rust shell; `desktop.ts` is its
   stand-in on a phone.
+- `src/page.ts`: whether this is home.basha.cloud.
 - `src/shortcuts.web.ts`: Command and comma (Control elsewhere) for Settings, Escape to close it.
 - `src-tauri/src/`: `sign_in.rs` signs in through the browser, `secrets.rs` keeps the tokens.
 - `src/appearance.ts`: the light, dark or system theme chosen in Settings.
@@ -91,6 +100,8 @@ inside `nix develop`; `nix build` makes the installable package.
   point the app at stand-ins, so it can be tried without switching real devices.
 - The desktop app sends its requests from Rust, so home-api needs no CORS rules. A new
   address must be added to `src-tauri/capabilities/default.json`.
+- `asyncRoutes` is off in `app.json`: once a sign-in ends, Authentik would refuse the
+  file holding the sign-in screen, and the page would go blank.
 - `assets/logo.svg` is the source of the icons. `src-tauri/icons/` comes from `npx tauri icon`,
   given the logo on a rounded white tile.
 - Check a change with `npx tsc --noEmit`, `npx expo-doctor`, and `cargo test` in `src-tauri`.

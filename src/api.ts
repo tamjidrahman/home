@@ -1,7 +1,8 @@
 import { accessToken, SignedOutError } from './auth';
 import { httpFetch } from './desktop';
+import { isPage } from './page';
 
-const API = process.env.EXPO_PUBLIC_API_URL ?? 'https://api.basha.cloud';
+const API = isPage ? '/api' : process.env.EXPO_PUBLIC_API_URL ?? 'https://api.basha.cloud';
 const HOME_ASSISTANT = process.env.EXPO_PUBLIC_HOMEASSISTANT_URL ?? 'https://homeassistant.basha.cloud';
 const TIMEOUT_MS = 8000;
 
@@ -72,22 +73,30 @@ export type Command = {
 
 export const silent = (state: string) => state === 'unavailable' || state === 'unknown';
 
-async function send(path: string, method: string, token: string): Promise<Response> {
+async function send(path: string, method: string, token: string | null): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    return await httpFetch(`${API}${path}`, { method, headers: { Authorization: `Bearer ${token}` }, signal: controller.signal });
+    return await httpFetch(`${API}${path}`, {
+      method,
+      // The page's server takes a command only with this header, which another site can't add.
+      headers: token === null ? { 'X-Home-Request': '1' } : { Authorization: `Bearer ${token}` },
+      ...(isPage && { redirect: 'manual', cache: 'no-store' }),
+      signal: controller.signal,
+    });
   } catch {
-    throw new Error("Can't reach the house. Check that you're on your home network.");
+    throw new Error(`Can't reach the house. ${isPage ? 'Away from home? Turn on Tailscale.' : "Check that you're on your home network."}`);
   } finally {
     clearTimeout(timer);
   }
 }
 
 async function request<T>(path: string, method = 'GET'): Promise<T> {
-  const token = await accessToken();
+  const token = isPage ? null : await accessToken();
   let response = await send(path, method, token);
-  if (response.status === 401) response = await send(path, method, await accessToken(token));
+  // Once the page's sign-in ends, Authentik answers with a redirect to its own.
+  if (response.type === 'opaqueredirect') throw new SignedOutError();
+  if (token !== null && response.status === 401) response = await send(path, method, await accessToken(token));
   if (response.status === 401) throw new SignedOutError();
   if (!response.ok) {
     const { detail } = await response.json().catch(() => ({}));

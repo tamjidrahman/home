@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
-import { Alert, Platform, ScrollView, View } from 'react-native';
+import { Alert, Linking, Platform, ScrollView, View } from 'react-native';
 import { silent } from '../src/api';
 import { chooseTheme, useChoice, type Choice } from '../src/appearance';
 import { useHome } from '../src/home';
+import { isPage } from '../src/page';
 import { GUTTER, useTheme } from '../src/theme';
 import { Button, Choices, IconButton, Toggle, Txt } from '../src/ui';
 
@@ -51,6 +52,8 @@ export default function Settings() {
   const { account, unreachable, failure, signOut } = useHome();
 
   const confirm = () => {
+    // Ends the Authentik session itself, for every app behind it.
+    if (isPage) return window.location.assign('/sign-out');
     if (Platform.OS === 'web') return void signOut();
     Alert.alert('Sign out?', "You'll need to sign in with Authentik to use the app again.", [
       { text: 'Cancel', style: 'cancel' },
@@ -79,7 +82,13 @@ export default function Settings() {
             <Txt variant="detail">{account}</Txt>
           </View>
         )}
-        <View style={{ marginTop: 24 }}>
+        <View style={{ marginTop: 24, gap: 8 }}>
+          {isPage && (
+            <>
+              <Button label="Open Home Assistant" onPress={() => Linking.openURL('https://homeassistant.basha.cloud')} />
+              <Button label="Open Uptime" onPress={() => Linking.openURL('https://uptime.basha.cloud')} />
+            </>
+          )}
           <Button label="Sign out" onPress={confirm} />
         </View>
       </View>
