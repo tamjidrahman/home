@@ -113,10 +113,7 @@ export default function SignIn() {
       <View style={{ alignSelf: 'flex-start', marginBottom: 24 }}>
         <Logo size={72} />
       </View>
-      <Txt variant="title">Your house</Txt>
-      <Txt variant="detail" style={{ marginTop: 8, fontSize: 17, lineHeight: 24 }}>
-        Lights, music, heating and doors. Works on your home network.
-      </Txt>
+      <Txt variant="title" accessibilityRole="header">Sign in to Basha</Txt>
       <View style={wide ? { height: 32 } : { flex: 1 }} />
       {isDesktop ? <DesktopSignIn /> : isPage ? <PageSignIn /> : BLOCKED ? <OpenInExpoGo /> : <SignInButton />}
       {isDesktop && <Updates quiet />}

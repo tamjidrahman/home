@@ -79,12 +79,12 @@ export default function Music() {
           <Image source={{ uri: artworkUrl(current.artwork) }} style={styles.art} accessibilityIgnoresInvertColors />
         ) : (
           <View style={[styles.art, styles.noArt, { backgroundColor: theme.card }]}>
-            <Ionicons name="musical-notes-outline" size={28} color={theme.muted} />
+            <Ionicons name="musical-notes-outline" size={56} color={theme.muted} />
           </View>
         )}
-        <View style={{ flex: 1 }}>
-          <Txt variant="heading" numberOfLines={2}>{current?.media_title ?? (playing ? 'Untitled' : 'Nothing playing')}</Txt>
-          {current?.media_artist && <Txt variant="detail" numberOfLines={1} style={{ marginTop: 2 }}>{current.media_artist}</Txt>}
+        <View style={styles.words}>
+          <Txt variant="heading" numberOfLines={2} style={styles.centered}>{current?.media_title ?? (playing ? 'Untitled' : 'Nothing playing')}</Txt>
+          {current?.media_artist && <Txt variant="detail" numberOfLines={1} style={[styles.centered, { marginTop: 2 }]}>{current.media_artist}</Txt>}
         </View>
       </View>
       <View style={styles.transport}>
@@ -113,8 +113,10 @@ export default function Music() {
 }
 
 const styles = StyleSheet.create({
-  now: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  art: { width: 96, height: 96, borderRadius: RADIUS },
+  now: { alignItems: 'center', gap: 20, marginTop: 8 },
+  art: { width: 240, height: 240, borderRadius: RADIUS },
+  words: { width: '100%', maxWidth: 480 },
+  centered: { textAlign: 'center' },
   noArt: { alignItems: 'center', justifyContent: 'center' },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28, marginVertical: 24 },
 });
