@@ -44,7 +44,7 @@ OAuth2/OpenID provider:
 
 `https://api.tamjid.io/mcp` gives Claude the house as tools
 (`homeassistant/mcp_server.py`): three that read the house, the
-music queue and Spotify's catalogue, and eight that change lights, music, the
+music queue and Spotify's catalogue, and nine that change lights, music, the
 thermostat and the vacuum. Claude can read the doors and has no tool
 that moves a lock.
 
@@ -113,6 +113,7 @@ search says it isn't set up, and the rest works as before.
 
 `GET /music/queue` is what plays next, from Sonos's own queue. Music started in
 Spotify's app, over AirPlay or from the TV bypasses that queue, so it has none here.
+`POST /speaker/queue_clear` takes out what plays next and leaves this song playing.
 
 ## The vacuum's map
 

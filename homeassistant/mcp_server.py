@@ -252,6 +252,16 @@ def build(
             leader.queue_play(index, uri)
         return "Sent."
 
+    @server.tool(title="Clear the queue", annotations=CHANGES)
+    @_says_why
+    def clear_queue(speaker: OneSpeaker) -> str:
+        """Remove every song after this one from a speaker's group. This song plays on.
+
+        It does nothing when the music doesn't come from the queue. A long queue takes a while.
+        To play something else instead, play_music with `now` replaces the queue at once.
+        """
+        return f"Removed {speaker_by_name[speaker].queue_clear()} songs."
+
     @server.tool(title="Set the thermostat", annotations=CHANGES)
     @_says_why
     def set_thermostat(

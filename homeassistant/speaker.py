@@ -134,6 +134,23 @@ class Speaker(Commandable):
         """Take a song out of the queue."""
         return self.__at("remove_from_queue", index, uri)
 
+    def queue_clear(self) -> int:
+        """Take out every song after this one, which plays on. Gives how many went."""
+        # Home Assistant's own clear_playlist would stop this song too.
+        position = queue_position(client.get_entity_status(self.entity_id))
+        if position is None:
+            return 0
+        removed = 0
+        # From the end, so the places of those still to go don't move.
+        for index in reversed(range(position, len(self._queue()))):
+            # A long queue takes a while, and a song that has come on since is left to play.
+            now = queue_position(client.get_entity_status(self.entity_id))
+            if now is None or now > index:
+                break
+            client.command_service("sonos", "remove_from_queue", {"entity_id": self.entity_id, "queue_position": index})
+            removed += 1
+        return removed
+
     def shuffle_set(self, shuffle: bool):
         """Play the queue in a random order, or in its own."""
         return client.command_service(

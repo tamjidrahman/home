@@ -744,6 +744,43 @@ def test_a_song_that_has_moved_is_left_alone(ha, command, index):
     assert [path for _, path, _, _ in ha.calls] == ["/api/services/sonos/get_queue"]
 
 
+def clear_queue():
+    return http.post("/speaker/queue_clear", params={"speaker": "office"}, headers=sign_in())
+
+
+def removed(ha):
+    return [body["queue_position"] for _, path, _, body in ha.calls if path == "/api/services/sonos/remove_from_queue"]
+
+
+# Intent: the song that is on, and those already played, stay.
+def test_clearing_the_queue_takes_out_only_what_is_next(ha):
+    ha.changed = on_song(2)
+    ha.queue = queued("a", "b", "c", "d")
+
+    assert clear_queue().json() == {"office": 2}
+    assert removed(ha) == [3, 2]
+    assert not any("clear_playlist" in path for _, path, _, _ in ha.calls)
+
+
+@pytest.mark.parametrize("changed", [{}, on_song(1, source="Spotify Connect"), on_song(2)])
+def test_clearing_with_nothing_next_removes_nothing(ha, changed):
+    ha.changed = changed
+    ha.queue = queued("a", "b")
+
+    assert clear_queue().json() == {"office": 0}
+    assert removed(ha) == []
+
+
+# Intent: a song that comes on during a long clear is not cut off.
+def test_clearing_stops_at_a_song_that_has_come_on(ha, monkeypatch):
+    ha.queue = queued("a", "b", "c")
+    readings = iter([1, 1, 2])
+    monkeypatch.setattr("homeassistant.client.get_entity_status", lambda _: on_song(next(readings))["media_player.office"])
+
+    assert clear_queue().json() == {"office": 1}
+    assert removed(ha) == [2]
+
+
 @pytest.mark.parametrize("shuffle", [True, False])
 def test_shuffle_reaches_the_speaker(ha, shuffle):
     params = {"speaker": "office", "shuffle": str(shuffle).lower()}

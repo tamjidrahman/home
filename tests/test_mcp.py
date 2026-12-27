@@ -121,7 +121,7 @@ def test_the_tools_say_which_of_them_change_the_house(authentik, public):
     assert [name for name, tool in tools.items() if tool["annotations"]["readOnlyHint"]] == ["get_home", "search_music", "get_queue"]
     assert set(tools) == {
         "get_home", "set_lights", "set_automatic_lighting", "set_adaptive_lighting",
-        "control_music", "search_music", "play_music", "get_queue", "change_queue", "set_thermostat", "control_vacuum",
+        "control_music", "search_music", "play_music", "get_queue", "change_queue", "clear_queue", "set_thermostat", "control_vacuum",
     }  # fmt: skip
 
 
@@ -303,6 +303,16 @@ def test_the_queue_can_be_changed(ha, authentik, public, action, service, entity
 
     assert not use(public, "change_queue", speaker="office", action=action, index=1, uri="x-sonos-spotify:b").get("isError")
     assert sent(ha)[-1] == (service, {"entity_id": entity, "queue_position": 1})
+
+
+def test_the_queue_can_be_cleared(ha, authentik, public):
+    ha.changed = on_song(1)
+    ha.queue = queued("a", "b", "c")
+
+    result = use(public, "clear_queue", speaker="office")
+
+    assert result["content"][0]["text"] == "Removed 2 songs."
+    assert [body["queue_position"] for path, body in sent(ha) if path == "sonos/remove_from_queue"] == [2, 1]
 
 
 def test_a_queue_that_moved_on_is_left_alone(ha, authentik, public):
