@@ -5,6 +5,7 @@ import { chooseTheme, useChoice, type Choice } from '../src/appearance';
 import { useHome } from '../src/home';
 import { isPage } from '../src/page';
 import { GUTTER, useTheme } from '../src/theme';
+import { Updates } from '../src/Updates';
 import { Button, Choices, IconButton, Toggle, Txt } from '../src/ui';
 
 const THEMES: { value: Choice; text: string }[] = [
@@ -82,6 +83,7 @@ export default function Settings() {
             <Txt variant="detail">{account}</Txt>
           </View>
         )}
+        <Updates />
         <View style={{ marginTop: 24, gap: 8 }}>
           {isPage && (
             <>

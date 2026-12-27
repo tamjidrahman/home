@@ -16,9 +16,16 @@
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://homeassistant.basha.cloud; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI3RjUwOTUwQjc2REQzOTYKUldTVzAyMjNVQW4xSjhuMHIrVEFvUmtqSGxFTTRqSVZZanYybStiN2tvUUdNQVNsSHgyR2c3UUsK",
+      "endpoints": ["https://github.com/tamjidrahman/home/releases/latest/download/latest.json"]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["app", "dmg"],
+    "macOS": { "signingIdentity": "-" },
     "category": "Lifestyle",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }

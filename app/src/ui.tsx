@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useHome, useWarning } from './home';
 import { font, GUTTER, RADIUS, useTheme, useWide } from './theme';
+import { useUpdate } from './update';
 
 const WARMTH_TRACK = 12;
 const WARMTH_THUMB = 24;
@@ -75,6 +76,22 @@ export function IconButton({
     >
       <Ionicons name={icon} size={size} color={look === 'primary' ? theme.onPrimary : theme.text} />
     </Pressable>
+  );
+}
+
+/** On the way into Settings, where the newer version is offered. */
+export function UpdateDot() {
+  const theme = useTheme();
+  return <View style={[styles.dot, { backgroundColor: theme.text, borderColor: theme.bg }]} />;
+}
+
+function SettingsButton() {
+  const { ready } = useUpdate();
+  return (
+    <View>
+      <IconButton icon="settings-outline" label={ready ? 'Settings, update available' : 'Settings'} onPress={() => router.push('/settings')} />
+      {ready && <View pointerEvents="none" style={{ position: 'absolute', top: 11, right: 11 }}><UpdateDot /></View>}
+    </View>
   );
 }
 
@@ -541,7 +558,7 @@ export function Screen({ title, subtitle, children }: { title: string; subtitle?
             ) : null}
           </View>
           {/* Where there is a sidebar, it is at the foot of that. */}
-          {!wide && <IconButton icon="settings-outline" label="Settings" onPress={() => router.push('/settings')} />}
+          {!wide && <SettingsButton />}
         </View>
         {home ? (
           <View pointerEvents={fresh ? 'auto' : 'none'} style={{ opacity: fresh ? 1 : 0.45 }}>
@@ -569,6 +586,7 @@ export function Screen({ title, subtitle, children }: { title: string; subtitle?
 }
 
 const styles = StyleSheet.create({
+  dot: { position: 'absolute', top: -3, right: -3, width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
   wide: { width: '100%', maxWidth: 1040, alignSelf: 'center' },
   columns: { flexDirection: 'row', gap: 32, alignItems: 'flex-start' },
   header: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 20, marginRight: -10 },

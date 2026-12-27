@@ -1,0 +1,76 @@
+name: Release the Mac app
+
+# Builds app/ for the Mac and publishes it as this repo's newest release, which is
+# where installed apps look for updates (app/src-tauri/src/update.rs).
+on:
+  push:
+    branches: [main]
+    paths:
+      - app/**
+      - "!app/server/**"
+      - "!app/Dockerfile"
+      - "!app/.dockerignore"
+      - "!app/**.md"
+      - "!app/flake.*"
+      - .github/workflows/mac.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: mac-release
+
+jobs:
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    env:
+      # Always rising, which is how an app tells that a release is newer.
+      VERSION: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            app/src-tauri/target
+          key: mac-${{ hashFiles('app/src-tauri/Cargo.lock') }}
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Check
+        run: |
+          npm run check
+          (cd src-tauri && cargo test --release --locked)
+
+      - name: Build and sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          npx tauri build --bundles app,dmg \
+            --config "{\"version\":\"$VERSION\",\"bundle\":{\"createUpdaterArtifacts\":true}}"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir release
+          cp src-tauri/target/release/bundle/macos/basha.app.tar.gz release/
+          cp "src-tauri/target/release/bundle/dmg/basha_${VERSION}_aarch64.dmg" release/basha.dmg
+          jq -n --arg version "$VERSION" \
+            --arg signature "$(cat src-tauri/target/release/bundle/macos/basha.app.tar.gz.sig)" \
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/basha.app.tar.gz" \
+            '{version: $version, platforms: {"darwin-aarch64": {signature: $signature, url: $url}}}' > release/latest.json
+          gh release create "v$VERSION" release/* --target "$GITHUB_SHA" --latest \
+            --title "basha $VERSION" --notes "The Mac app, for Apple silicon. Installed apps offer this in Settings."

@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHome } from '../../src/home';
 import { Logo } from '../../src/Logo';
 import { font, RADIUS, useTheme, useWide } from '../../src/theme';
-import { tapFeedback, Txt, type IconName } from '../../src/ui';
+import { tapFeedback, Txt, UpdateDot, type IconName } from '../../src/ui';
+import { useUpdate } from '../../src/update';
 
 // Ionicons has no vacuum, so that tab names no icon and gets one from another set.
 const TABS: { name: string; title: string; icon?: IconName; active?: IconName }[] = [
@@ -34,10 +35,11 @@ function Account() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { account } = useHome();
+  const { ready } = useUpdate();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={account ? `Settings, signed in as ${account}` : 'Settings'}
+      accessibilityLabel={`Settings${account ? `, signed in as ${account}` : ''}${ready ? ', update available' : ''}`}
       onPress={() => {
         tapFeedback();
         router.push('/settings');
@@ -50,7 +52,10 @@ function Account() {
         </View>
       )}
       <Txt numberOfLines={1} style={styles.name}>{account ?? 'Settings'}</Txt>
-      <Ionicons name="settings-outline" size={20} color={theme.muted} />
+      <View>
+        <Ionicons name="settings-outline" size={20} color={theme.muted} />
+        {ready && <UpdateDot />}
+      </View>
     </Pressable>
   );
 }

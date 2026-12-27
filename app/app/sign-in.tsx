@@ -10,6 +10,7 @@ import { isPage } from '../src/page';
 import { Logo } from '../src/Logo';
 import { GUTTER, useTheme, useWide } from '../src/theme';
 import { Button, Txt } from '../src/ui';
+import { Updates } from '../src/Updates';
 
 // Closes the sign-in window in the browser preview. Does nothing on a phone.
 WebBrowser.maybeCompleteAuthSession();
@@ -118,6 +119,7 @@ export default function SignIn() {
       </Txt>
       <View style={wide ? { height: 32 } : { flex: 1 }} />
       {isDesktop ? <DesktopSignIn /> : isPage ? <PageSignIn /> : BLOCKED ? <OpenInExpoGo /> : <SignInButton />}
+      {isDesktop && <Updates quiet />}
     </View>
   );
 }

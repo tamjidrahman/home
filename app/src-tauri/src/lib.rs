@@ -1,8 +1,12 @@
 mod secrets;
 mod sign_in;
+mod update;
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
         .manage(secrets::Secrets::default())
@@ -13,6 +17,9 @@ pub fn run() {
             secrets::secret_remove,
             sign_in::sign_in,
             sign_in::cancel_sign_in,
+            update::app_version,
+            update::update_check,
+            update::update_install,
         ])
         .run(tauri::generate_context!())
         .expect("the app could not start");
