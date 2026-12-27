@@ -299,7 +299,9 @@ def home():
 
     return {
         "light": {device.name: light(device) for device in lights},
-        "adaptive_lighting": {device.name: device._reading(raw(device.entity_id)) for device in adaptive_lightings},
+        "adaptive_lighting": {
+            device.name: device._reading(raw(device.entity_id), raw(device.sleep_entity_id)) for device in adaptive_lightings
+        },
         "speaker": {device.name: speaker(device) for device in speakers},
         "thermostat": {device.name: thermostat(device) for device in thermostats},
         "vacuum": {device.name: vacuum(device) for device in vacuums},
@@ -312,7 +314,9 @@ lights = [Light(light["entity_id"], light["automation"]) for light in config["li
 register_routes("light", lights, app)
 
 """ Adaptive Lighting """
-adaptive_lightings = [AdaptiveLighting(config["adaptive_lighting"]["entity_id"])]
+adaptive_lightings = [
+    AdaptiveLighting(config["adaptive_lighting"]["entity_id"], config["adaptive_lighting"]["sleep_entity_id"])
+]
 register_routes("adaptive_lighting", adaptive_lightings, app)
 
 """ Speakers """

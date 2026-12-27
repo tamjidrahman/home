@@ -60,7 +60,7 @@ export type Home = {
   vacuum: Record<string, Vacuum>;
   door: Record<string, Door>;
   /** One switch for the whole house, called "house". Missing from an older home-api. */
-  adaptive_lighting?: Record<string, { status: string }>;
+  adaptive_lighting?: Record<string, { status: string; sleep_status?: string }>;
 };
 export type Kind = keyof Home;
 

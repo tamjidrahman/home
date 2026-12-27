@@ -28,12 +28,14 @@ Still open:
 
 Decided:
 
-- Yellow means light: a lamp that is on. On the map it is only ever the vacuum; rooms stay
+- Yellow means light: a lamp that is on. One whose warmth is known is drawn in the colour of
+  its own light, from amber to a pale blue. On the map it is only ever the vacuum; rooms stay
   neutral. Anything pressed or picked is black or white.
 - The black and white are soft, since pure ones beside the yellow were too harsh. The app
   icons keep the stronger ones.
 - The logo is always black and yellow on white, so white never touches the yellow.
-- Auto is each room's own automation. Adaptive Lighting is one setting for the whole house, under the lights.
+- Auto is each room's own automation. Adaptive Lighting is one setting for the whole house,
+  and sleep mode is part of it. The pills above the lights act on all of them at once.
 - The app shows the back door lock but can't lock or unlock it.
 - No server on the cluster for now; TestFlight replaces the dev server.
 
@@ -102,7 +104,7 @@ updated, only installed again. A `npm run desktop:build` on a Mac calls itself 1
 - `src/theme.ts`: the colours and type (Anek Latin). `src/Logo.tsx`: the logo, which is the
   Bangla letter ব (for বাসা, home) with a roof for its top bar.
 - `src/ui.tsx`: shared controls. `LevelRow` is the light and volume row, `WarmthRow` the colour
-  temperature one.
+  temperature one. A light is a line on the Lights tab that opens into a card holding both.
 
 ## Worth knowing
 

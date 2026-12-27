@@ -42,6 +42,26 @@ export function useTheme(): Theme {
   return (choice === 'system' ? system : choice) === 'dark' ? dark : light;
 }
 
+// From candle to daylight. All are pale enough for dark words, and the coolest is
+// a little blue, since plain white would be lost on a light row.
+const WARMTH: [number, number[]][] = [
+  [2000, [240, 160, 72]],
+  [2700, [245, 203, 92]],
+  [4000, [247, 230, 176]],
+  [5000, [233, 236, 232]],
+  [6500, [200, 220, 236]],
+];
+
+/** What light of this temperature looks like. */
+export function warmthColor(kelvin: number): string {
+  const at = Math.min(6500, Math.max(2000, kelvin));
+  const i = Math.max(1, WARMTH.findIndex(([k]) => at <= k));
+  const [from, a] = WARMTH[i - 1];
+  const [to, b] = WARMTH[i];
+  const part = (at - from) / (to - from);
+  return `rgb(${a.map((v, n) => Math.round(v + (b[n] - v) * part)).join(', ')})`;
+}
+
 /** Over the app while a panel is open. */
 export const SHADE = 'rgba(20, 20, 19, 0.5)';
 

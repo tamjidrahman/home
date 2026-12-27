@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, usePathname } from 'expo-router';
-import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type TextProps } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { dropFeedback, pressFeedback, slideFeedback, switchFeedback, tapFeedback } from './haptics';
 import { useHome, useWarning } from './home';
-import { font, GUTTER, lightInk, lightPaper, RADIUS, useTheme, useWide } from './theme';
+import { font, GUTTER, lightInk, lightPaper, RADIUS, useTheme, useWide, warmthColor } from './theme';
 import { useUpdate } from './update';
 
 const WARMTH_TRACK = 12;
@@ -217,7 +217,6 @@ function useSlide({
     setDrag(null);
     if (drag !== value) onCommit(drag);
   };
-  // Space and Enter already reach the tap gesture.
   const keys = {
     tabIndex: 0,
     onKeyDown: (e: { key: string; preventDefault: () => void }) => {
@@ -278,7 +277,7 @@ export function Choices<T extends string>({
   );
 }
 
-/** A row that is its own slider: drag anywhere to set the level, tap to toggle. */
+/** A row that is its own slider: drag anywhere to set the level. */
 export function LevelRow({
   name,
   kind,
@@ -287,9 +286,10 @@ export function LevelRow({
   active,
   faded,
   fill = 'primary',
+  glow,
   icon,
   trailing,
-  onToggle,
+  ground,
   onCommit,
 }: {
   name: string;
@@ -303,9 +303,12 @@ export function LevelRow({
   faded?: boolean;
   /** What the level is drawn in while active. Yellow is only for light. */
   fill?: 'primary' | 'accent';
+  /** The colour of the light itself, in place of yellow. */
+  glow?: string;
   icon?: IconName;
   trailing?: ReactNode;
-  onToggle?: () => void;
+  /** What the empty part is drawn in, for a row that is on a card already. */
+  ground?: string;
   onCommit: (level: number) => void;
 }) {
   const theme = useTheme();
@@ -319,21 +322,13 @@ export function LevelRow({
     enabled: level !== null,
     onCommit,
   });
-  const toggle = () => {
-    if (!onToggle) return;
-    switchFeedback(!active);
-    onToggle();
-  };
-  const tap = Gesture.Tap().enabled(!!onToggle).runOnJS(true).onEnd((_, success) => {
-    if (success) toggle();
-  });
 
   const shown = drag ?? level ?? 0;
   const words = drag === null ? state : `${drag}%`;
   const lively = active || drag !== null;
 
   const bright = lively && !(faded && drag === null);
-  const filled = !bright ? theme.track : fill === 'accent' ? theme.accent : theme.primary;
+  const filled = !bright ? theme.track : fill === 'accent' ? glow ?? theme.accent : theme.primary;
   const onFilled = !bright ? theme.text : fill === 'accent' ? theme.onAccent : theme.onPrimary;
   const content = (color: string) => (
     <>
@@ -345,9 +340,9 @@ export function LevelRow({
   );
 
   return (
-    <View style={[styles.level, { backgroundColor: theme.card }]}>
+    <View style={[styles.level, { backgroundColor: ground ?? theme.card }]}>
       <View style={styles.slider} onLayout={onLayout}>
-        <GestureDetector gesture={Gesture.Race(pan, tap)}>
+        <GestureDetector gesture={pan}>
           <View
             accessible
             accessibilityRole="adjustable"
@@ -357,14 +352,9 @@ export function LevelRow({
             aria-valuenow={shown}
             aria-valuetext={words}
             {...keys}
-            accessibilityActions={[
-              { name: 'increment' },
-              { name: 'decrement' },
-              ...(onToggle ? [{ name: 'activate', label: active ? 'Turn off' : 'Turn on' }] : []),
-            ]}
+            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
             onAccessibilityAction={({ nativeEvent: { actionName } }) => {
-              if (actionName === 'activate') toggle();
-              else if (level !== null) onCommit(clamp(level + (actionName === 'increment' ? 10 : -10)));
+              if (level !== null) onCommit(clamp(level + (actionName === 'increment' ? 10 : -10)));
             }}
             style={[styles.levelContent, Platform.OS === 'web' && styles.focus]}
           >
@@ -389,12 +379,13 @@ export function LevelRow({
   );
 }
 
-/** How warm a light is, from yellow to white. Unlike a LevelRow, no end of it is off. */
+/** How warm a light is, in the colours it gives. Unlike a LevelRow, no end of it is off. */
 export function WarmthRow({
   name,
   kelvin,
   min,
   max,
+  onSlide,
   onCommit,
 }: {
   name: string;
@@ -402,11 +393,17 @@ export function WarmthRow({
   kelvin: number | null;
   min: number;
   max: number;
+  /** Where a drag has got to, and null once it is over. */
+  onSlide: (kelvin: number | null) => void;
   onCommit: (kelvin: number) => void;
 }) {
   const theme = useTheme();
   const value = kelvin ?? (min + max) / 2;
   const { drag, pan, clamp, onLayout, keys } = useSlide({ value, min, max, step: 50, by: 100, notch: 250, enabled: true, onCommit });
+  useEffect(() => {
+    onSlide(drag);
+    return () => onSlide(null);
+  }, [drag, onSlide]);
   const shown = Math.min(max, Math.max(min, drag ?? value));
   const known = drag !== null || kelvin !== null;
   const words = known ? `${Math.round(shown / 50) * 50} K` : 'Not known';
@@ -423,18 +420,20 @@ export function WarmthRow({
         {...keys}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={({ nativeEvent: { actionName } }) => onCommit(clamp(value + (actionName === 'increment' ? 250 : -250)))}
-        style={[styles.warmth, { backgroundColor: theme.card }, Platform.OS === 'web' && styles.focus]}
+        style={[styles.warmth, Platform.OS === 'web' && styles.focus]}
       >
         <View style={styles.warmthWords}>
-          <Txt numberOfLines={1} style={{ flex: 1 }}>{name}</Txt>
-          <Txt color={known ? theme.text : theme.muted} style={{ fontFamily: font.semibold }}>{words}</Txt>
+          <Txt variant="detail" style={{ flex: 1 }}>Warm</Txt>
+          <Txt variant="detail" color={known ? theme.text : undefined}>{words}</Txt>
+          <Txt variant="detail" style={{ flex: 1, textAlign: 'right' }}>Cool</Txt>
         </View>
         <View style={styles.warmthTrack} onLayout={onLayout}>
           <Svg width="100%" height={WARMTH_TRACK}>
             <Defs>
               <LinearGradient id="warmth" x1="0" x2="1" y1="0" y2="0">
-                <Stop offset="0" stopColor={theme.accent} />
-                <Stop offset="1" stopColor={lightPaper} />
+                {[0, 0.25, 0.5, 0.75, 1].map((part) => (
+                  <Stop key={part} offset={part} stopColor={warmthColor(min + (max - min) * part)} />
+                ))}
               </LinearGradient>
             </Defs>
             <Rect width="100%" height={WARMTH_TRACK} rx={WARMTH_TRACK / 2} fill="url(#warmth)" />
@@ -444,30 +443,6 @@ export function WarmthRow({
         </View>
       </View>
     </GestureDetector>
-  );
-}
-
-/** A heading that opens what is under it, for things that are seldom needed. */
-export function Disclosure({ title, children }: { title: string; children: ReactNode }) {
-  const theme = useTheme();
-  const [open, setOpen] = useState(false);
-  return (
-    <View style={{ marginTop: 20 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        aria-expanded={open}
-        onPress={() => {
-          tapFeedback();
-          setOpen(!open);
-        }}
-        style={({ pressed }) => [styles.disclosure, { opacity: pressed ? 0.6 : 1 }]}
-      >
-        <Txt color={open ? theme.text : theme.muted}>{title}</Txt>
-        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={theme.muted} />
-      </Pressable>
-      {open && children}
-    </View>
   );
 }
 
@@ -607,7 +582,7 @@ const styles = StyleSheet.create({
   trailing: { paddingHorizontal: 8, justifyContent: 'center' },
   choices: { flexDirection: 'row', borderRadius: RADIUS, padding: 4 },
   choice: { flex: 1, minHeight: 44, borderRadius: RADIUS - 4, alignItems: 'center', justifyContent: 'center' },
-  warmth: { minHeight: 76, borderRadius: RADIUS, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 18, gap: 12 },
+  warmth: { minHeight: 68, paddingTop: 10, paddingBottom: 12, gap: 10 },
   warmthWords: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   // In from the edges by half the thumb, which hangs over the ends.
   warmthTrack: { height: WARMTH_TRACK, marginHorizontal: WARMTH_THUMB / 2 },
@@ -622,7 +597,6 @@ const styles = StyleSheet.create({
     borderColor: lightInk,
     backgroundColor: lightPaper,
   },
-  disclosure: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
   silent: { borderWidth: 1, borderStyle: 'dashed' },
   strip: { minHeight: 52, borderRadius: RADIUS, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, marginBottom: 20 },
   toast: {

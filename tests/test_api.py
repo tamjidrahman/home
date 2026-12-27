@@ -31,6 +31,7 @@ CONFIG = toml.load(os.environ["HOME_CONFIG_PATH"])
 ENTITIES = [
     *(light[key] for light in CONFIG["lights"] for key in ("entity_id", "automation")),
     CONFIG["adaptive_lighting"]["entity_id"],
+    CONFIG["adaptive_lighting"]["sleep_entity_id"],
     *(speaker["entity_id"] for speaker in CONFIG["speakers"]),
     CONFIG["thermostat"]["entity_id"],
     CONFIG["vacuum"]["entity_id"],
@@ -283,7 +284,26 @@ def test_adaptive_lighting_is_switched_for_the_house(ha, command):
 def test_the_home_says_whether_adaptive_lighting_is_on(ha, word):
     ha.changed = {"switch.adaptive_lighting_adaptive_lighting": {"state": word, "attributes": {}}}
 
-    assert http.get("/home", headers=sign_in()).json()["adaptive_lighting"] == {"house": {"status": word}}
+    assert http.get("/home", headers=sign_in()).json()["adaptive_lighting"]["house"]["status"] == word
+
+
+# Intent: sleep mode is a switch of its own beside Adaptive Lighting's.
+@pytest.mark.parametrize(("command", "service"), [("enable_sleepmode", "turn_on"), ("disable_sleepmode", "turn_off")])
+def test_sleep_mode_is_switched_for_the_house(ha, command, service):
+    assert http.post(f"/adaptive_lighting/{command}", headers=sign_in()).status_code == 200
+    assert ha.calls == [
+        ("POST", f"/api/services/switch/{service}", SERVER_TOKEN, {"entity_id": "switch.adaptive_lighting_sleep_mode_adaptive_lighting"})
+    ]
+
+
+@pytest.mark.parametrize("word", ["on", "off", "unavailable"])
+def test_the_home_says_whether_sleep_mode_is_on(ha, word):
+    ha.changed = {
+        "switch.adaptive_lighting_adaptive_lighting": {"state": "on", "attributes": {}},
+        "switch.adaptive_lighting_sleep_mode_adaptive_lighting": {"state": word, "attributes": {}},
+    }
+
+    assert http.get("/home", headers=sign_in()).json()["adaptive_lighting"] == {"house": {"status": "on", "sleep_status": word}}
 
 
 # Intent: the page's brightness slider reaches the light.
