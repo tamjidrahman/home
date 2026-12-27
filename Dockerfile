@@ -14,7 +14,7 @@ RUN poetry config virtualenvs.create false && \
 
 # Copy application code
 COPY homeassistant/ ./homeassistant/
-COPY api.py spotify.py config.toml ./
+COPY api.py music_ask.py spotify.py config.toml ./
 
 # Set config path to use bundled config
 ENV HOME_CONFIG_PATH=/app/config.toml

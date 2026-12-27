@@ -115,6 +115,13 @@ search says it isn't set up, and the rest works as before.
 Spotify's app, over AirPlay or from the TV bypasses that queue, so it has none here.
 `POST /speaker/queue_clear` takes out what plays next and leaves this song playing.
 
+`POST /music/ask` does what someone says about the music in their own words
+(`music_ask.py`). Claude Haiku works out what they mean, with the same tools as below
+`/mcp`, and of those only the ones for music. Each request sends Anthropic the words and
+what the speakers are playing, and costs about a twentieth of a cent. It needs an
+`anthropic_api_key` in Vault at `secret/services/home`; without one, asking says it
+isn't set up. The phone's own keyboard turns speech into the words.
+
 ## The vacuum's map
 
 `GET /vacuum/{name}/map` gives the phone app the rooms as outlines, with the dock

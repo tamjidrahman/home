@@ -73,6 +73,9 @@ function whoami(assertion) {
   }
 }
 
+// Claude may take several steps over one request.
+const waitFor = (path) => (path === "/api/music/ask" ? 45_000 : 20_000);
+
 async function forward(req, res, api) {
   // Another site can post a form here with the sign-in cookie, but cannot add a header.
   if (req.method !== "GET" && !req.headers["x-home-request"]) {
@@ -86,7 +89,7 @@ async function forward(req, res, api) {
       method: req.method,
       headers: assertion ? { "X-authentik-jwt": assertion } : {},
       redirect: "manual",
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(waitFor(req.url.split("?")[0])),
     });
   } catch {
     return sendJson(res, 502, { detail: "The home server is not answering" });

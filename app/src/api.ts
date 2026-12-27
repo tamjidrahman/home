@@ -5,6 +5,8 @@ import { isPage } from './page';
 const API = isPage ? '/api' : process.env.EXPO_PUBLIC_API_URL ?? 'https://api.basha.cloud';
 const HOME_ASSISTANT = process.env.EXPO_PUBLIC_HOMEASSISTANT_URL ?? 'https://homeassistant.basha.cloud';
 const TIMEOUT_MS = 8000;
+// Claude may take several steps over one request.
+const ASK_TIMEOUT_MS = 45_000;
 
 // The home as home-api's GET /home reports it.
 export type Light = {
@@ -33,6 +35,8 @@ export type Speaker = {
 /** Something to play, as Spotify has it. */
 export type Pick = { uri: string; title: string; by: string; picture: string | null };
 export type Found = { tracks: Pick[]; albums: Pick[]; playlists: Pick[] };
+/** What came of asking in words: a sentence to show. */
+export type Answer = { said: string; changed: boolean };
 export type QueuedSong = { index: number; uri: string; title: string; by: string };
 export type Queue = { total: number; songs: QueuedSong[] };
 export type Thermostat = {
@@ -82,9 +86,9 @@ export type Command = {
 
 export const silent = (state: string) => state === 'unavailable' || state === 'unknown';
 
-async function send(path: string, method: string, token: string | null): Promise<Response> {
+async function send(path: string, method: string, token: string | null, timeout: number): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeout);
   try {
     return await httpFetch(`${API}${path}`, {
       method,
@@ -100,12 +104,12 @@ async function send(path: string, method: string, token: string | null): Promise
   }
 }
 
-async function request<T>(path: string, method = 'GET'): Promise<T> {
+async function request<T>(path: string, method = 'GET', timeout = TIMEOUT_MS): Promise<T> {
   const token = isPage ? null : await accessToken();
-  let response = await send(path, method, token);
+  let response = await send(path, method, token, timeout);
   // Once the page's sign-in ends, Authentik answers with a redirect to its own.
   if (response.type === 'opaqueredirect') throw new SignedOutError();
-  if (token !== null && response.status === 401) response = await send(path, method, await accessToken(token));
+  if (token !== null && response.status === 401) response = await send(path, method, await accessToken(token), timeout);
   if (response.status === 401) throw new SignedOutError();
   if (!response.ok) {
     const { detail } = await response.json().catch(() => ({}));
@@ -130,6 +134,10 @@ export function fetchFloorPlan(vacuum: string): Promise<FloorPlan> {
 
 export function searchMusic(query: string): Promise<Found> {
   return request(`/music/search?query=${encodeURIComponent(query)}`);
+}
+
+export function askForMusic(words: string, speaker: string): Promise<Answer> {
+  return request(`/music/ask?words=${encodeURIComponent(words)}&speaker=${encodeURIComponent(speaker)}`, 'POST', ASK_TIMEOUT_MS);
 }
 
 export function fetchQueue(speaker: string): Promise<Queue> {

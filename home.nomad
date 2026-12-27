@@ -12,8 +12,8 @@
 # and then talks to Home Assistant with its own token.
 #
 # Secrets (SERVICE_HOMEASSISTANT_TOKEN, the Authentik provider's
-# AUTHENTIK_CLIENT_ID and AUTHENTIK_CLIENT_SECRET, and the Spotify app's
-# SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET) come from Vault at
+# AUTHENTIK_CLIENT_ID and AUTHENTIK_CLIENT_SECRET, the Spotify app's
+# SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET, and ANTHROPIC_API_KEY) come from Vault at
 # `secret/services/home` via workload identity — see the `identity` +
 # `vault` + `template` blocks on the api task below.
 # CI no longer passes them as `-var`.
@@ -105,6 +105,7 @@ SERVICE_HOMEASSISTANT_TOKEN={{ .Data.data.service_token }}
 {{ with .Data.data.authentik_client_secret }}AUTHENTIK_CLIENT_SECRET={{ . }}{{ end }}
 {{ with .Data.data.spotify_client_id }}SPOTIFY_CLIENT_ID={{ . }}{{ end }}
 {{ with .Data.data.spotify_client_secret }}SPOTIFY_CLIENT_SECRET={{ . }}{{ end }}
+{{ with .Data.data.anthropic_api_key }}ANTHROPIC_API_KEY={{ . }}{{ end }}
 {{ end }}
 EOF
         destination = "secrets/env"

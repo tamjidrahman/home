@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { artworkUrl, likelyGroup, musicGroups, silent, type Command, type Group, type Speaker } from '../../src/api';
+import { MusicAsk } from '../../src/MusicAsk';
 import { tapFeedback } from '../../src/haptics';
 import { useHome } from '../../src/home';
 import { MusicSearch, SearchBox } from '../../src/MusicSearch';
@@ -132,6 +133,7 @@ export default function Music() {
   const { home } = useHome();
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<string | null>(null);
+  const [asked, setAsked] = useState(0);
   const speakers = home?.speaker ?? {};
   const groups = musicGroups(speakers);
   const group = groups.find(({ leader }) => leader === chosen) ?? likelyGroup(speakers);
@@ -158,15 +160,19 @@ export default function Music() {
       ) : words ? (
         <MusicSearch query={words} group={group} queueing={leading.queue_position != null} onPicked={() => setQuery('')} />
       ) : (
-        <View style={wide ? styles.wide : undefined}>
-          <View style={[{ gap: 20 }, wide && { flex: 1 }]}>
-            <NowPlaying group={group} speaker={leading} />
-            {volumes}
+        <>
+          <MusicAsk key={group.leader} group={group} onChanged={() => setAsked((n) => n + 1)} />
+          <View style={wide ? styles.wide : undefined}>
+            <View style={[{ gap: 20 }, wide && { flex: 1 }]}>
+              <NowPlaying group={group} speaker={leading} />
+              {volumes}
+            </View>
+            <View style={wide ? { flex: 1, marginTop: -32 } : undefined}>
+              {/* Read anew after asking: a queue of the same length may hold other songs. */}
+              <UpNext key={`${group.leader} ${asked}`} group={group} speaker={leading} />
+            </View>
           </View>
-          <View style={wide ? { flex: 1, marginTop: -32 } : undefined}>
-            <UpNext key={group.leader} group={group} speaker={leading} />
-          </View>
-        </View>
+        </>
       )}
     </Screen>
   );

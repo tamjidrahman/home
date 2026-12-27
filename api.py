@@ -14,6 +14,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 
+import music_ask
 import spotify
 from homeassistant import client, mcp_server
 from homeassistant.adaptive_lighting import AdaptiveLighting
@@ -179,6 +180,12 @@ def home_assistant_error(request: Request, error: client.HomeAssistantError):
 @app.exception_handler(spotify.SpotifyError)
 def spotify_error(request: Request, error: spotify.SpotifyError):
     status_code = 503 if isinstance(error, spotify.NotSetUpError) else 502
+    return JSONResponse(status_code=status_code, content={"detail": str(error)})
+
+
+@app.exception_handler(music_ask.AskError)
+def ask_error(request: Request, error: music_ask.AskError):
+    status_code = 503 if isinstance(error, music_ask.NotSetUpError) else 502
     return JSONResponse(status_code=status_code, content={"detail": str(error)})
 
 
@@ -389,8 +396,19 @@ doors = [Door(d["entity_id"], lock_id=d.get("lock_id")) for d in config["doors"]
 register_routes("door", doors, app)
 
 """ Claude """
+claude_tools = mcp_server.build(home, lights, adaptive_lightings[0], speakers, thermostats[0], vacuums[0])
+
+
+@app.post("/music/ask", tags=["music"])
+async def music_ask_for(words: Annotated[str, Query(min_length=1, max_length=500)], speaker: str):
+    """Do what someone said about the music, on the group they are looking at."""
+    if speaker not in {device.name for device in speakers}:
+        raise HTTPException(status_code=404, detail="No such speaker")
+    house = await run_in_threadpool(home)
+    return await music_ask.ask(claude_tools, words, speaker, house["speaker"])
+
+
 if MCP_URL:
-    claude_tools = mcp_server.build(home, lights, adaptive_lightings[0], speakers, thermostats[0], vacuums[0])
     # Each request stands alone, so a deploy cuts off no session.
     app.router.routes.extend(
         claude_tools.streamable_http_app(
