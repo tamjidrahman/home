@@ -1,4 +1,5 @@
 import { accessToken, SignedOutError } from './auth';
+import { httpFetch } from './desktop';
 
 const API = process.env.EXPO_PUBLIC_API_URL ?? 'https://api.basha.cloud';
 const HOME_ASSISTANT = process.env.EXPO_PUBLIC_HOMEASSISTANT_URL ?? 'https://homeassistant.basha.cloud';
@@ -64,7 +65,7 @@ async function send(path: string, method: string, token: string): Promise<Respon
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    return await fetch(`${API}${path}`, { method, headers: { Authorization: `Bearer ${token}` }, signal: controller.signal });
+    return await httpFetch(`${API}${path}`, { method, headers: { Authorization: `Bearer ${token}` }, signal: controller.signal });
   } catch {
     throw new Error("Can't reach the house. Check that you're on your home network.");
   } finally {

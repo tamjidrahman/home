@@ -4,7 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import type { FloorPlan as Plan, Point } from './api';
-import { GUTTER, pretty, useTheme } from './theme';
+import { GUTTER, pretty, useTheme, useWide } from './theme';
 import { tapFeedback, Txt } from './ui';
 
 // The gap between rooms stands in for a wall.
@@ -17,6 +17,8 @@ const LABEL_WIDTH = 64;
 const LABEL_HEIGHT = 44;
 // What the screen needs around the plan for its title, button and tabs.
 const CHROME = 260;
+// The button is beside the plan there, and the tabs are at the side.
+const WIDE_CHROME = 150;
 const MIN_HEIGHT = 260;
 
 /** The outline with its corners rounded, less where a wall is too short for it. */
@@ -77,9 +79,10 @@ export function FloorPlan({
 }) {
   const theme = useTheme();
   const window = useWindowDimensions();
+  const wide = useWide();
   const insets = useSafeAreaInsets();
   const [available, setAvailable] = useState(window.width - GUTTER * 2);
-  const scale = Math.min(available / plan.width, Math.max(MIN_HEIGHT, window.height - insets.top - insets.bottom - CHROME) / plan.height);
+  const scale = Math.min(available / plan.width, Math.max(MIN_HEIGHT, window.height - insets.top - insets.bottom - (wide ? WIDE_CHROME : CHROME)) / plan.height);
   const width = plan.width * scale;
   const height = plan.height * scale;
   // A clean of the whole house names no rooms.

@@ -1,4 +1,5 @@
 import { makeRedirectUri } from 'expo-auth-session';
+import { httpFetch, isDesktop } from './desktop';
 import { getItem, removeItem, setItem } from './storage';
 
 const SSO = process.env.EXPO_PUBLIC_SSO_URL ?? 'https://sso.tamjid.io/application/o';
@@ -7,9 +8,18 @@ const TIMEOUT_MS = 8000;
 
 const clientId = 'home-mobile';
 // Each exact address must be listed on the Authentik provider.
-const redirectUri = makeRedirectUri({ scheme: 'basha', path: 'sign-in' });
+// The desktop app listens on its own computer, so its address is always the same.
+const redirectUri = isDesktop ? 'http://127.0.0.1:47615/sign-in' : makeRedirectUri({ scheme: 'basha', path: 'sign-in' });
 // offline_access is what makes Authentik give out a refresh token.
 export const authRequest = { clientId, redirectUri, scopes: ['openid', 'profile', 'offline_access'] };
+
+/** Where the desktop app sends the browser; Rust adds the parts that are new each time. */
+export const authorizeUrl = `${discovery.authorizationEndpoint}?${new URLSearchParams({
+  client_id: clientId,
+  redirect_uri: redirectUri,
+  response_type: 'code',
+  scope: authRequest.scopes.join(' '),
+})}`;
 
 const ACCESS_KEY = 'home.access';
 const REFRESH_KEY = 'home.refresh';
@@ -37,7 +47,7 @@ async function post(endpoint: 'token' | 'revoke', body: Record<string, string>):
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const response = await fetch(`${SSO}/${endpoint}/`, {
+    const response = await httpFetch(`${SSO}/${endpoint}/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
       body: new URLSearchParams({ client_id: clientId, ...body }).toString(),

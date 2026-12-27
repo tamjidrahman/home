@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the page may ask of the computer: requests to the house and the sign-in server, and nothing else.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "http:default",
+      "allow": [{ "url": "https://api.basha.cloud/*" }, { "url": "https://sso.tamjid.io/*" }]
+    }
+  ]
+}

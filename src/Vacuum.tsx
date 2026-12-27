@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { fetchFloorPlan, silent, type Command, type FloorPlan as FloorPlanState, type Vacuum as VacuumState } from './api';
 import { FloorPlan } from './FloorPlan';
 import { useHome } from './home';
-import { pretty, RADIUS, useTheme } from './theme';
+import { pretty, RADIUS, useTheme, useWide } from './theme';
 import { Button, SilentRow, tapFeedback, Txt } from './ui';
 
 export function vacuumWords(status: string): string {
@@ -42,6 +42,7 @@ function useFloorPlan(name: string, drawn: string | null | undefined): FloorPlan
 
 export function Vacuum({ name, vacuum }: { name: string; vacuum: VacuumState }) {
   const theme = useTheme();
+  const wide = useWide();
   const { run } = useHome();
   const [picked, setPicked] = useState<string[]>([]);
   const { status, rooms, can_pause, can_return, map_drawn } = vacuum;
@@ -87,11 +88,10 @@ export function Vacuum({ name, vacuum }: { name: string; vacuum: VacuumState }) 
           : [stop];
 
   return (
-    <>
+    <View style={wide && plan && styles.beside}>
       {plan && (
-        <View style={{ marginBottom: 20 }}>
+        <View style={wide ? { flex: 1 } : { marginBottom: 12 }}>
           <FloorPlan plan={plan} rooms={idle ? rooms : []} picked={idle ? picked : []} working={cleaning} onPick={toggle} />
-          {idle && <Txt variant="detail" style={styles.hint}>Tap a room to clean only that one</Txt>}
         </View>
       )}
       {!plan && idle && rooms.length > 0 && (
@@ -118,14 +118,17 @@ export function Vacuum({ name, vacuum }: { name: string; vacuum: VacuumState }) 
           })}
         </View>
       )}
-      <View style={styles.actions}>
-        {actions.map((action) => (
-          <View key={action.label} style={{ flex: 1 }}>
-            <Button {...action} />
-          </View>
-        ))}
+      <View style={wide && plan && { width: 260 }}>
+        {plan && idle && <Txt variant="detail" style={styles.hint}>Pick a room to clean only that one</Txt>}
+        <View style={styles.actions}>
+          {actions.map((action) => (
+            <View key={action.label} style={{ flex: 1 }}>
+              <Button {...action} />
+            </View>
+          ))}
+        </View>
       </View>
-    </>
+    </View>
   );
 }
 
@@ -133,5 +136,6 @@ const styles = StyleSheet.create({
   rooms: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
   room: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderRadius: RADIUS, paddingHorizontal: 14 },
   actions: { flexDirection: 'row', gap: 12 },
-  hint: { textAlign: 'center', marginTop: 12 },
+  hint: { textAlign: 'center', marginBottom: 20 },
+  beside: { flexDirection: 'row', alignItems: 'center', gap: 32 },
 });

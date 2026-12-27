@@ -1,8 +1,12 @@
-# basha (iOS, Expo)
+# basha (iOS and desktop)
 
-Phone replacement for home.basha.cloud. Signs in to Authentik in the browser
+The house on a phone and a desktop, from one Expo codebase. The desktop app is a
+Rust shell (Tauri, in `src-tauri/`) around the same screens. It is meant to
+replace home.basha.cloud too, which is still its own page in `home/home-ui`.
+
+Signs in to Authentik in the browser
 (OAuth code flow with PKCE) and talks to home-api with the token that gives. The
-tokens are kept in the iOS Keychain; Home Assistant's own token never leaves the
+tokens are kept in the Keychain (the keyring on Linux); Home Assistant's own token never leaves the
 server. The Authentik application it needs is described in `home/README.md`.
 
 ## Status (2026-12-26)
@@ -13,8 +17,15 @@ server. The Authentik application it needs is described in `home/README.md`.
   enrollment is pending. Once it is approved, the owner runs the command under
   TestFlight below, which asks for their Apple ID and a two-factor code.
 
+- The desktop app is built and tested on Linux against a stand-in house. It has not
+  run on a Mac yet.
+
 Still open:
 
+- Add `http://127.0.0.1:47615/sign-in` as a strict redirect URI on the `home-mobile`
+  provider in Authentik. The desktop app can't sign in without it.
+- Move home.basha.cloud onto this code. Still missing here: the page's own
+  sign-in and proxy, its separate words for each kind of outage, and the menu links.
 - Check that the `home-mobile` application in Authentik is bound to the same
   people as the home page. With no binding, every Authentik account gets in.
 - The `home` repo's old "Deploy to AWS App Runner" workflow on GitHub still
@@ -43,12 +54,26 @@ sign in. Expo Go and this machine must be signed in to the same Expo account
 Sign-in returns to that exact address, so a different host or port has to be
 added to the Authentik provider first.
 
+## Run it on a desktop
+
+```bash
+npm ci
+npm run desktop         # reloads as you edit
+npm run desktop:build   # on a Mac, leaves basha.app and a .dmg in src-tauri/target/release/bundle
+```
+
+A Mac needs Node, Rust (`rustup`) and `xcode-select --install`. On NixOS, run them
+inside `nix develop`; `nix build` makes the installable package.
+
 ## Layout
 
 - `src/auth.ts`: the Authentik sign-in, and renewing it.
 - `src/api.ts`: reads and commands to home-api.
 - `src/home.tsx`: polling every 2 s, and holding a tap's result until the house agrees.
 - `src/FloorPlan.tsx`: the vacuum's map, which is also how rooms are picked.
+- `src/desktop.web.ts`: what the page asks of the Rust shell; `desktop.ts` is its
+  stand-in on a phone.
+- `src-tauri/src/`: `sign_in.rs` signs in through the browser, `secrets.rs` keeps the tokens.
 - `src/ui.tsx`: shared controls. `LevelRow` is the light and volume row.
 
 ## Worth knowing
@@ -57,7 +82,9 @@ added to the Authentik provider first.
   slash that ends the address, and Authentik refuses it without one.
 - `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_SSO_URL` and `EXPO_PUBLIC_HOMEASSISTANT_URL`
   point the app at stand-ins, so it can be tried without switching real devices.
-- Check a change with `npx tsc --noEmit` and `npx expo-doctor`.
+- The desktop app sends its requests from Rust, so home-api needs no CORS rules. A new
+  address must be added to `src-tauri/capabilities/default.json`.
+- Check a change with `npx tsc --noEmit`, `npx expo-doctor`, and `cargo test` in `src-tauri`.
 - `home` deploys when `main` is pushed to GitHub. Forgejo's copy syncs every 8
   hours, so trigger a mirror sync there to deploy at once.
 

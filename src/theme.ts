@@ -1,6 +1,6 @@
 // Values mirror brand/public/tokens.css, except light `track`, which is derived
 // from the card colour. The brand allows one accent hue.
-import { useColorScheme } from 'react-native';
+import { useColorScheme, useWindowDimensions } from 'react-native';
 
 const light = {
   bg: '#FFFFFF',
@@ -42,6 +42,9 @@ export const font = {
 
 export const GUTTER = 20;
 export const RADIUS = 8;
+
+/** Room for the tabs down the side and two columns beside them. */
+export const useWide = () => useWindowDimensions().width >= 820;
 
 export function pretty(name: string): string {
   const words = name.replace(/_/g, ' ').toLowerCase();

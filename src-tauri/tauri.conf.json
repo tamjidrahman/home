@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "basha",
+  "version": "../package.json",
+  "identifier": "io.tamjid.basha.desktop",
+  "build": {
+    "beforeDevCommand": "npx expo start --web --port 8082",
+    "devUrl": "http://localhost:8082",
+    "beforeBuildCommand": "npx expo export --platform web --output-dir dist",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{ "title": "basha", "width": 1040, "height": 760, "minWidth": 380, "minHeight": 560 }],
+    "security": {
+      "dangerousDisableAssetCspModification": ["style-src"],
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://homeassistant.basha.cloud; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "category": "Lifestyle",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+  }
+}

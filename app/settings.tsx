@@ -18,14 +18,16 @@ export default function Settings() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg, padding: GUTTER, paddingTop: 28 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: -10, marginBottom: 16 }}>
-        <Txt variant="heading" style={{ flex: 1 }} accessibilityRole="header">Settings</Txt>
-        <IconButton icon="close" label="Close" size={24} onPress={() => router.back()} />
-      </View>
-      <Txt>Your house</Txt>
-      <Txt variant="detail" color={unreachable ? theme.destructive : undefined}>{unreachable ?? 'Connected'}</Txt>
-      <View style={{ marginTop: 24 }}>
-        <Button label="Sign out" onPress={confirm} />
+      <View style={{ width: '100%', maxWidth: 480, alignSelf: 'center' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: -10, marginBottom: 16 }}>
+          <Txt variant="heading" style={{ flex: 1 }} accessibilityRole="header">Settings</Txt>
+          <IconButton icon="close" label="Close" size={24} onPress={() => router.back()} />
+        </View>
+        <Txt>Your house</Txt>
+        <Txt variant="detail" color={unreachable ? theme.destructive : undefined}>{unreachable ?? 'Connected'}</Txt>
+        <View style={{ marginTop: 24 }}>
+          <Button label="Sign out" onPress={confirm} />
+        </View>
       </View>
     </View>
   );

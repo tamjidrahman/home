@@ -1,7 +1,7 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { StyleSheet } from 'react-native';
-import { font, useTheme } from '../../src/theme';
+import { font, RADIUS, useTheme, useWide } from '../../src/theme';
 import type { IconName } from '../../src/ui';
 
 // Ionicons has no vacuum, so that tab names no icon and gets one from another set.
@@ -14,6 +14,7 @@ const TABS: { name: string; title: string; icon?: IconName; active?: IconName }[
 
 export default function TabsLayout() {
   const theme = useTheme();
+  const wide = useWide();
   return (
     <Tabs
       screenOptions={{
@@ -21,11 +22,17 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: theme.bg },
         tabBarActiveTintColor: theme.link,
         tabBarInactiveTintColor: theme.muted,
-        tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11 },
+        tabBarActiveBackgroundColor: wide ? theme.card : undefined,
+        tabBarItemStyle: wide && { borderRadius: RADIUS },
+        tabBarPosition: wide ? 'left' : 'bottom',
+        tabBarLabelPosition: wide ? 'beside-icon' : 'below-icon',
+        tabBarLabelStyle: { fontFamily: font.medium, fontSize: wide ? 15 : 11 },
         tabBarStyle: {
           backgroundColor: theme.bg,
-          borderTopColor: theme.border,
-          borderTopWidth: StyleSheet.hairlineWidth,
+          borderColor: theme.border,
+          ...(wide
+            ? { width: 196, minWidth: 196, paddingTop: 24, paddingHorizontal: 8, borderRightWidth: StyleSheet.hairlineWidth }
+            : { borderTopWidth: StyleSheet.hairlineWidth }),
         },
       }}
     >

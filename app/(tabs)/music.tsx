@@ -3,7 +3,7 @@ import { Image, StyleSheet, View } from 'react-native';
 import { artworkUrl, musicTargets, silent, type Command, type Speaker } from '../../src/api';
 import { useHome } from '../../src/home';
 import { pretty, RADIUS, useTheme } from '../../src/theme';
-import { IconButton, LevelRow, Screen, SilentRow, Txt } from '../../src/ui';
+import { Columns, IconButton, LevelRow, Screen, SilentRow, Txt } from '../../src/ui';
 
 function SpeakerRow({ name, speaker }: { name: string; speaker: Speaker }) {
   const { run } = useHome();
@@ -99,11 +99,15 @@ export default function Music() {
         />
         <IconButton icon="play-skip-forward" label="Next song" size={26} disabled={disabled} onPress={() => send('next')} />
       </View>
-      <View style={{ gap: 8 }}>
-        {Object.entries(speakers).map(([name, speaker]) => (
-          <SpeakerRow key={name} name={name} speaker={speaker} />
-        ))}
-      </View>
+      <Columns items={Object.entries(speakers)}>
+        {(shown) => (
+          <View style={{ gap: 8 }}>
+            {shown.map(([name, speaker]) => (
+              <SpeakerRow key={name} name={name} speaker={speaker} />
+            ))}
+          </View>
+        )}
+      </Columns>
     </Screen>
   );
 }

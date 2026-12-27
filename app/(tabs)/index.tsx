@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { silent, type Light } from '../../src/api';
 import { useHome } from '../../src/home';
 import { pretty } from '../../src/theme';
-import { Button, LevelRow, Screen, SilentRow, Toggle, Txt } from '../../src/ui';
+import { Button, Columns, LevelRow, Screen, SilentRow, Toggle, Txt } from '../../src/ui';
 
 // Wide enough for the iOS switch.
 const AUTO_WIDTH = 64;
@@ -94,19 +94,25 @@ export default function Lights() {
 
   return (
     <Screen title="Lights" subtitle={lit.length ? `${lit.length} of ${entries.length} on` : 'All off'}>
-      <Txt variant="detail" style={styles.autoHeading}>Auto</Txt>
-      <View style={{ gap: 8 }}>
-        {automations.map((names) => (
-          <View key={names[0]} style={styles.automation}>
-            <View style={{ flex: 1, gap: 8 }}>
-              {names.map((name) => (
-                <LightRow key={name} name={name} light={lights[name]} />
+      <Columns items={automations} rows={(names) => names.length}>
+        {(shown) => (
+          <>
+            <Txt variant="detail" style={styles.autoHeading}>Auto</Txt>
+            <View style={{ gap: 8 }}>
+              {shown.map((names) => (
+                <View key={names[0]} style={styles.automation}>
+                  <View style={{ flex: 1, gap: 8 }}>
+                    {names.map((name) => (
+                      <LightRow key={name} name={name} light={lights[name]} />
+                    ))}
+                  </View>
+                  <AutoToggle names={names} status={lights[names[0]].autolight_status} />
+                </View>
               ))}
             </View>
-            <AutoToggle names={names} status={lights[names[0]].autolight_status} />
-          </View>
-        ))}
-      </View>
+          </>
+        )}
+      </Columns>
       <View style={{ marginTop: 16 }}>
         <Button label="Turn all off" disabled={!lit.length} onPress={allOff} />
       </View>

@@ -7,7 +7,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHome, useWarning } from './home';
-import { font, GUTTER, RADIUS, useTheme } from './theme';
+import { font, GUTTER, RADIUS, useTheme, useWide } from './theme';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -191,6 +191,25 @@ export function LevelRow({
     if (success) toggle();
   });
 
+  // Arrow keys move the level as a drag does, and it is sent once they are let go.
+  // Space and Enter already reach the tap gesture.
+  const keys = {
+    tabIndex: 0,
+    onKeyDown: (e: { key: string; preventDefault: () => void }) => {
+      const by = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key];
+      // Space would scroll the page too.
+      if (by || e.key === ' ') e.preventDefault();
+      if (by && level !== null) setDrag(clamp((drag ?? level) + by));
+    },
+    onKeyUp: () => commitKeys(),
+    onBlur: () => commitKeys(),
+  };
+  const commitKeys = () => {
+    if (drag === null) return;
+    setDrag(null);
+    if (drag !== level) onCommit(drag);
+  };
+
   const shown = drag ?? level ?? 0;
   const words = drag === null ? state : `${drag}%`;
   const lively = active || drag !== null;
@@ -212,7 +231,12 @@ export function LevelRow({
           accessible
           accessibilityRole="adjustable"
           accessibilityLabel={`${name} ${kind}`}
-          accessibilityValue={{ min: 0, max: 100, now: shown, text: words }}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={shown}
+          aria-valuetext={words}
+          // React Native's own types leave out what a browser says about a key.
+          {...(Platform.OS === 'web' && (keys as object))}
           accessibilityActions={[
             { name: 'increment' },
             { name: 'decrement' },
@@ -222,7 +246,7 @@ export function LevelRow({
             if (actionName === 'activate') toggle();
             else if (level !== null) onCommit(clamp(level + (actionName === 'increment' ? 10 : -10)));
           }}
-          style={[styles.levelContent, trailing ? { paddingRight: 60 } : null]}
+          style={[styles.levelContent, trailing ? { paddingRight: 60 } : null, Platform.OS === 'web' && styles.focus]}
         >
           <Txt color={lively ? theme.text : theme.muted} numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Txt>
           {icon && <Ionicons name={icon} size={16} color={theme.link} />}
@@ -231,6 +255,29 @@ export function LevelRow({
         </View>
       </GestureDetector>
       {trailing && <View style={styles.trailing}>{trailing}</View>}
+    </View>
+  );
+}
+
+/** One list on a phone, and two side by side where there is room; it reads down each. */
+export function Columns<T>({
+  items,
+  rows = () => 1,
+  children,
+}: {
+  items: T[];
+  /** How many rows an item takes, to keep the columns even. */
+  rows?: (item: T) => number;
+  children: (items: T[]) => ReactNode;
+}) {
+  const wide = useWide();
+  if (!wide || items.length < 2) return children(items);
+  const count = (some: T[]) => some.reduce((sum, item) => sum + rows(item), 0);
+  const half = items.findIndex((_, i) => count(items.slice(0, i + 1)) * 2 >= count(items)) + 1;
+  return (
+    <View style={styles.columns}>
+      <View style={{ flex: 1 }}>{children(items.slice(0, half))}</View>
+      <View style={{ flex: 1 }}>{children(items.slice(half))}</View>
     </View>
   );
 }
@@ -281,11 +328,14 @@ function WarningStrip() {
 export function Screen({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const wide = useWide();
   const { home, fresh, unreachable, failure } = useHome();
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: GUTTER, paddingBottom: 32 }}>
+      <ScrollView
+        contentContainerStyle={[{ paddingTop: insets.top + (wide ? 32 : 12), paddingHorizontal: wide ? 40 : GUTTER, paddingBottom: 32 }, wide && styles.wide]}
+      >
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <Txt variant="title" accessibilityRole="header">{title}</Txt>
@@ -325,12 +375,16 @@ export function Screen({ title, subtitle, children }: { title: string; subtitle?
 }
 
 const styles = StyleSheet.create({
+  wide: { width: '100%', maxWidth: 1040, alignSelf: 'center' },
+  columns: { flexDirection: 'row', gap: 32, alignItems: 'flex-start' },
   header: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 20, marginRight: -10 },
   button: { minHeight: 48, borderRadius: RADIUS, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
   group: { borderRadius: RADIUS, paddingHorizontal: 16, overflow: 'hidden' },
   section: { marginTop: 32, marginBottom: 12 },
   level: { minHeight: 60, borderRadius: RADIUS, overflow: 'hidden' },
   levelContent: { flexGrow: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
+  // Drawn inside, where the row's own edge doesn't cut it off.
+  focus: { outlineOffset: -2, borderRadius: RADIUS },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderBottomWidth: 3 },
   trailing: { position: 'absolute', right: 8, top: 0, bottom: 0, justifyContent: 'center' },
   silent: { borderWidth: 1, borderStyle: 'dashed' },
