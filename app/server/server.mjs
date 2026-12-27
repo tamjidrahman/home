@@ -32,8 +32,8 @@ const HEAD =
   '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"/>' +
   '<link rel="apple-touch-icon" href="/icon-192.png"/>' +
   '<meta name="apple-mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-title" content="basha"/>' +
-  '<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)"/>' +
-  '<meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)"/>';
+  '<meta name="theme-color" content="#FAFAF8" media="(prefers-color-scheme: light)"/>' +
+  '<meta name="theme-color" content="#1D1D1C" media="(prefers-color-scheme: dark)"/>';
 
 /** Every file by its address. Read once, so a request can only name one that is here. */
 function load(folders) {

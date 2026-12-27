@@ -1,36 +1,39 @@
-// Black, white and one yellow. `accent` means light: a lamp that is on, and on the
+// Soft black, soft white and one yellow: pure ones side by side were too harsh. `accent` means light: a lamp that is on, and on the
 // map only ever the vacuum. Everything else that is pressed or picked is `primary`.
 import { useColorScheme, useWindowDimensions } from 'react-native';
 import { useChoice } from './appearance';
 
 const light = {
-  bg: '#FFFFFF',
-  card: '#F3F3F3',
-  track: '#E0E0E0',
-  border: '#E0E0E0',
-  text: '#141414',
-  muted: '#5E5E5E',
-  primary: '#141414',
-  onPrimary: '#FFFFFF',
-  accent: '#FFC933',
-  onAccent: '#141414',
-  destructive: '#C62828',
+  bg: '#FAFAF8',
+  card: '#F1F0ED',
+  track: '#E3E2DE',
+  border: '#E3E2DE',
+  text: '#2A2A28',
+  muted: '#5F5E5A',
+  primary: '#363634',
+  onPrimary: '#FAFAF8',
+  accent: '#F5CB5C',
+  onAccent: '#2A2A28',
+  destructive: '#B23A32',
 };
 
 export type Theme = typeof light;
 
+// The logo, and marks on a lamp's own colours, are the same in both themes.
+export const { text: lightInk, bg: lightPaper, accent: lightAccent } = light;
+
 const dark: Theme = {
-  bg: '#141414',
-  card: '#222222',
-  track: '#3B3B3B',
-  border: '#3B3B3B',
-  text: '#FFFFFF',
-  muted: '#B0B0B0',
-  primary: '#FFFFFF',
-  onPrimary: '#141414',
-  accent: '#FFC933',
-  onAccent: '#141414',
-  destructive: '#F87171',
+  bg: '#1D1D1C',
+  card: '#292928',
+  track: '#3E3E3C',
+  border: '#3E3E3C',
+  text: '#ECEBE7',
+  muted: '#B0AFAA',
+  primary: '#E4E3DE',
+  onPrimary: '#1D1D1C',
+  accent: '#EEC256',
+  onAccent: '#2A2A28',
+  destructive: '#F08A80',
 };
 
 export function useTheme(): Theme {
@@ -38,6 +41,9 @@ export function useTheme(): Theme {
   const choice = useChoice();
   return (choice === 'system' ? system : choice) === 'dark' ? dark : light;
 }
+
+/** Over the app while a panel is open. */
+export const SHADE = 'rgba(20, 20, 19, 0.5)';
 
 export const font = {
   regular: 'AnekLatin_400Regular',

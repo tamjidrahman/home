@@ -2,18 +2,8 @@ name: Release the Mac app
 
 # Builds app/ for the Mac and publishes it as this repo's newest release, which is
 # where installed apps look for updates (app/src-tauri/src/update.rs).
-on:
-  push:
-    branches: [main]
-    paths:
-      - app/**
-      - "!app/server/**"
-      - "!app/Dockerfile"
-      - "!app/.dockerignore"
-      - "!app/**.md"
-      - "!app/flake.*"
-      - .github/workflows/mac.yml
-  workflow_dispatch:
+# Started by hand: `gh workflow run mac.yml`, or Run workflow under Actions on GitHub.
+on: workflow_dispatch
 
 permissions:
   contents: write

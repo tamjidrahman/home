@@ -1,25 +1,26 @@
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { useTheme } from './theme';
+import { lightAccent, lightInk, lightPaper, useTheme } from './theme';
 
 /**
  * The Bangla letter bo, which begins "basha" (home), with its top bar bent into a
- * roof and light in its bowl. assets/logo.svg is the same drawing, for the icons.
+ * roof and light in its bowl. assets/logo.svg is the same drawing, for the icons,
+ * whose colours are stronger because they stand among other apps' icons.
  * White never touches the yellow, so on a dark screen it keeps its white tile.
  */
 export function Logo({ size }: { size: number }) {
-  const dark = useTheme().bg !== '#FFFFFF';
+  const dark = lightInk !== useTheme().text;
   return (
     <View
       accessible
       accessibilityRole="image"
       accessibilityLabel="basha"
-      style={dark && { width: size, height: size, borderRadius: size * 0.225, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}
+      style={dark && { width: size, height: size, borderRadius: size * 0.225, backgroundColor: lightPaper, alignItems: 'center', justifyContent: 'center' }}
     >
       <Svg width={dark ? size * 0.76 : size} height={dark ? size * 0.76 : size} viewBox="7 7 86 86">
-        <Path d="M13 43L50 17L87 43" fill="none" stroke="#141414" strokeWidth={10.5} strokeLinejoin="round" />
-        <Path d={BOWL} fill="#FFC933" transform={PLACE} />
-        <Path d={LETTER + BOWL} fill="#141414" fillRule="evenodd" transform={PLACE} />
+        <Path d="M13 43L50 17L87 43" fill="none" stroke={lightInk} strokeWidth={10.5} strokeLinejoin="round" />
+        <Path d={BOWL} fill={lightAccent} transform={PLACE} />
+        <Path d={LETTER + BOWL} fill={lightInk} fillRule="evenodd" transform={PLACE} />
       </Svg>
     </View>
   );

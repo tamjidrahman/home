@@ -32,6 +32,8 @@ Decided:
 
 - Yellow means light: a lamp that is on. On the map it is only ever the vacuum; rooms stay
   neutral. Anything pressed or picked is black or white.
+- The black and white are soft, since pure ones beside the yellow were too harsh. The app
+  icons keep the stronger ones.
 - The logo is always black and yellow on white, so white never touches the yellow.
 - Auto is each room's own automation. Adaptive Lighting is one setting for the whole house, in Settings.
 - The app shows the back door lock but can't lock or unlock it.
@@ -73,8 +75,12 @@ home-api for it, so the page holds no token.
 
 ## Updates
 
-A push to `main` that changes the app publishes a new Mac version as a GitHub release
-(`.github/workflows/mac.yml`), numbered 1.0.N. An installed app looks there when it opens
+```bash
+gh workflow run mac.yml -R tamjidrahman/home
+```
+
+That publishes `main` as a new Mac version, a GitHub release numbered 1.0.N
+(`.github/workflows/mac.yml`). A push alone deploys only the page. An installed app looks there when it opens
 and every 6 hours, and offers it in Settings. home.basha.cloud offers to reload when it
 has been deployed anew. A phone will get its updates from TestFlight.
 

@@ -8,7 +8,7 @@ import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useHome, useWarning } from './home';
-import { font, GUTTER, RADIUS, useTheme, useWide } from './theme';
+import { font, GUTTER, lightInk, lightPaper, RADIUS, useTheme, useWide } from './theme';
 import { useUpdate } from './update';
 
 const WARMTH_TRACK = 12;
@@ -432,7 +432,7 @@ export function WarmthRow({
             <Defs>
               <LinearGradient id="warmth" x1="0" x2="1" y1="0" y2="0">
                 <Stop offset="0" stopColor={theme.accent} />
-                <Stop offset="1" stopColor="#FFFFFF" />
+                <Stop offset="1" stopColor={lightPaper} />
               </LinearGradient>
             </Defs>
             <Rect width="100%" height={WARMTH_TRACK} rx={WARMTH_TRACK / 2} fill="url(#warmth)" />
@@ -617,8 +617,8 @@ const styles = StyleSheet.create({
     marginLeft: -WARMTH_THUMB / 2,
     borderRadius: WARMTH_THUMB / 2,
     borderWidth: 3,
-    borderColor: '#141414',
-    backgroundColor: '#FFFFFF',
+    borderColor: lightInk,
+    backgroundColor: lightPaper,
   },
   disclosure: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
   silent: { borderWidth: 1, borderStyle: 'dashed' },
