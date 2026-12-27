@@ -52,8 +52,7 @@ export default function Music() {
   const { home, run } = useHome();
   const speakers = home?.speaker ?? {};
   const all = Object.values(speakers);
-  const rooms = Object.keys(speakers).filter((name) => speakers[name].status === 'playing');
-  const playing = rooms.length > 0;
+  const playing = all.some((s) => s.status === 'playing');
   const current = all.find((s) => s.status === 'playing' && s.media_title) ?? all.find((s) => s.status === 'paused' && s.media_title);
   const { leaders, members } = musicTargets(speakers);
   const disabled = !leaders.length;
@@ -66,14 +65,8 @@ export default function Music() {
       status ? { kind: 'speaker', names: members, set: { status } } : undefined,
     );
 
-  const subtitle = playing
-    ? `Playing in ${rooms.length === 1 ? `the ${pretty(rooms[0]).toLowerCase()}` : `${rooms.length} rooms`}`
-    : current
-      ? 'Paused'
-      : undefined;
-
   return (
-    <Screen title="Music" subtitle={subtitle}>
+    <Screen title="Music">
       <View style={styles.now}>
         {current?.artwork ? (
           <Image source={{ uri: artworkUrl(current.artwork) }} style={styles.art} accessibilityIgnoresInvertColors />
