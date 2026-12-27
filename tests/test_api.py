@@ -197,6 +197,66 @@ def test_health_answers_without_a_sign_in(ha):
     assert ha.calls == []
 
 
+HOUSE = {"Host": "api.house.test", "X-Home-Request": "1"}
+
+
+# Intent: at home, nobody has to sign in.
+def test_the_house_needs_no_sign_in(ha, monkeypatch):
+    monkeypatch.setenv("HOUSE_NAMES", "api.house.test")
+
+    assert http.post("/light/on?light=office", headers=HOUSE).status_code == 200
+    assert {token for _, _, token, _ in ha.calls} == {SERVER_TOKEN}
+
+
+# Intent: nothing from the internet, and no other website open at home, counts as the house.
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"X-Home-Request": None},
+        {"Host": "elsewhere.test"},
+        {"Host": "api.house.test.elsewhere.test"},
+        {"Host": "192.168.50.232:21000"},
+        {"Host": ""},
+        {"Host": "elsewhere.test", "X-Forwarded-Host": "api.house.test"},
+    ],
+    ids=["another website", "another name", "a longer name", "the port itself", "no name", "a forwarded name"],
+)
+def test_only_the_house_goes_without(ha, monkeypatch, change):
+    monkeypatch.setenv("HOUSE_NAMES", "api.house.test")
+    headers = {name: value for name, value in {**HOUSE, **change}.items() if value is not None}
+
+    assert http.post("/light/on?light=office", headers=headers).status_code == 401
+    assert ha.calls == []
+
+
+# Intent: the internet reaches Claude's way in and nothing more.
+def test_the_public_name_is_not_the_house(ha, monkeypatch):
+    monkeypatch.setenv("HOUSE_NAMES", "api.house.test")
+
+    assert http.post("/light/on?light=office", headers={**HOUSE, "Host": "public.test"}).status_code == 404
+    assert http.post(api.MCP_PATH, headers=HOUSE).status_code == 404
+    assert ha.calls == []
+
+
+# Intent: a website cannot ask the browser for permission to send the header.
+def test_no_other_website_gets_permission(ha, monkeypatch):
+    monkeypatch.setenv("HOUSE_NAMES", "api.house.test")
+    asked = {"Host": "api.house.test", "Origin": "https://elsewhere.test", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "x-home-request"}
+
+    reply = http.options("/light/on", headers=asked)
+
+    assert reply.status_code == 401
+    assert "access-control-allow-origin" not in reply.headers
+
+
+def test_no_house_is_known_until_it_is_named(ha, monkeypatch):
+    monkeypatch.delenv("HOUSE_NAMES", raising=False)
+
+    for host in ("", "api.house.test"):
+        assert http.post("/light/on?light=office", headers={**HOUSE, "Host": host}).status_code == 401
+    assert ha.calls == []
+
+
 # Intent: only a sign-in may use the server token, whatever host the caller names.
 # A server may build the request's address from that header.
 def test_a_crafted_host_header_is_refused(ha):

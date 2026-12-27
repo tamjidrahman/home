@@ -1,5 +1,6 @@
-// Serves home.basha.cloud: the basha app, and its only way to the home API. It runs
-// behind Authentik's forward auth, and passes on the signed assertion the API checks.
+// Serves home.basha.cloud: the basha app, and its only way to the home API. In the house
+// it needs no sign-in. Where Authentik's forward auth is in front, it passes on the
+// signed assertion the API checks.
 import { readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, relative, sep } from "node:path";
@@ -90,8 +91,8 @@ async function read(req) {
   return size > MOST_BYTES ? null : Buffer.concat(parts);
 }
 
-async function forward(req, res, api) {
-  // Another site can post a form here with the sign-in cookie, but cannot add a header.
+async function forward(req, res, api, houseNames) {
+  // Another site open in someone's browser can post a form here, but cannot add a header.
   if (req.method !== "GET" && !req.headers["x-home-request"]) {
     return sendJson(res, 403, { detail: "Not sent by the home page" });
   }
@@ -108,6 +109,9 @@ async function forward(req, res, api) {
   }
   if (!body) return sendJson(res, 413, { detail: "That recording is too long" });
   const assertion = req.headers["x-authentik-jwt"];
+  // Another site can point its own name at this server, and its pages could then read the
+  // answers. The API takes this header in place of a sign-in, so only the house's names get it.
+  const house = houseNames.includes((req.headers.host ?? "").toLowerCase());
   let reply;
   try {
     // Joined onto the API's address as text: resolving it as a URL would let a path pick the host.
@@ -115,6 +119,7 @@ async function forward(req, res, api) {
       method: req.method,
       headers: {
         ...(assertion && { "X-authentik-jwt": assertion }),
+        ...(house && { "X-Home-Request": "1" }),
         ...(body.length && { "content-type": req.headers["content-type"] ?? "application/octet-stream" }),
       },
       body: body.length ? body : undefined,
@@ -130,12 +135,12 @@ async function forward(req, res, api) {
   Readable.fromWeb(reply.body).on("error", () => res.destroy()).pipe(res);
 }
 
-export function createPage({ api, folders }) {
+export function createPage({ api, folders, houseNames = [] }) {
   const files = load(folders);
   return createServer((req, res) => {
     const path = req.url.split("?")[0];
     if (!["GET", "HEAD", "POST"].includes(req.method)) return sendJson(res, 405, { detail: "Method not allowed" });
-    if (path.startsWith("/api/")) return void forward(req, res, api);
+    if (path.startsWith("/api/")) return void forward(req, res, api, houseNames);
     if (req.method === "POST") return sendJson(res, 405, { detail: "Method not allowed" });
     if (path === "/sign-out") {
       res.writeHead(302, { location: SIGN_OUT, "cache-control": "no-store" });
@@ -162,7 +167,11 @@ export function createPage({ api, folders }) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const here = fileURLToPath(new URL(".", import.meta.url));
-  const page = createPage({ api: process.env.API_URL ?? "https://api.basha.cloud", folders: [join(here, "web"), join(here, "public")] });
+  const page = createPage({
+    api: process.env.API_URL ?? "https://api.basha.cloud",
+    folders: [join(here, "web"), join(here, "public")],
+    houseNames: (process.env.HOUSE_NAMES ?? "").split(",").filter(Boolean),
+  });
   page.listen(Number(process.env.PORT ?? 3000), process.env.HOST ?? "0.0.0.0");
   for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(0));
 }

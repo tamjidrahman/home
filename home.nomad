@@ -7,9 +7,8 @@
 # Vhosts (api.basha.cloud + home.basha.cloud) are auto-rendered from
 # Consul by consul-template — use dynamic ports.
 #
-# home.basha.cloud asks for an Authentik sign-in (meta.auth = "forward").
-# The page passes Authentik's signed assertion to the API, which checks it
-# and then talks to Home Assistant with its own token.
+# home.basha.cloud and api.basha.cloud need no sign-in: only the house and the
+# VPN reach them (HOUSE_NAMES below). Anywhere else the API wants one.
 #
 # Secrets (SERVICE_HOMEASSISTANT_TOKEN, the Authentik provider's
 # AUTHENTIK_CLIENT_ID and AUTHENTIK_CLIENT_SECRET, the Spotify app's
@@ -95,6 +94,7 @@ job "home" {
         data = <<EOF
 {{ with secret "secret/data/services/home" }}
 HOMEASSISTANT_URL=https://homeassistant.basha.cloud
+HOUSE_NAMES=api.basha.cloud
 PHONE_OIDC_ISSUER=https://sso.tamjid.io/application/o/home-mobile/
 PHONE_OIDC_CLIENT_ID=home-mobile
 DICTATION_URL=https://dictation.basha.cloud
@@ -167,7 +167,8 @@ EOF
 
       # The page's server calls the API; the browser never does.
       env {
-        API_URL = "https://api.basha.cloud"
+        API_URL     = "https://api.basha.cloud"
+        HOUSE_NAMES = "home.basha.cloud"
       }
 
       resources {
@@ -182,9 +183,6 @@ EOF
         meta {
           hostname = "home.basha.cloud"
           scheme   = "http"
-          # Caddy asks Authentik before it serves this vhost. Authentik needs
-          # a proxy provider for it, in "forward auth (single application)" mode.
-          auth     = "forward"
         }
         check {
           type     = "http"

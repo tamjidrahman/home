@@ -55,7 +55,7 @@ const styles = StyleSheet.create({
 
 export default function Settings() {
   const choice = useChoice();
-  const { signOut } = useHome();
+  const { signOut, account } = useHome();
 
   const confirm = () => {
     // Ends the Authentik session itself, for every app behind it.
@@ -86,7 +86,8 @@ export default function Settings() {
               <Button label="Open Uptime" onPress={() => Linking.openURL('https://uptime.basha.cloud')} />
             </>
           )}
-          <Button label="Sign out" onPress={confirm} />
+          {/* In the house the page has no sign-in to end. */}
+          {(!isPage || account) && <Button label="Sign out" onPress={confirm} />}
         </View>
       </View>
     </Sheet>

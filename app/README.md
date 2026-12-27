@@ -70,8 +70,8 @@ inside `nix develop`; `nix build` makes the installable package.
 ## home.basha.cloud
 
 Built from this folder by `Dockerfile` on each deploy, which also runs `npm run check`.
-Authentik signs people in before the page loads, and `server/server.mjs` speaks to
-home-api for it, so the page holds no token.
+It needs no sign-in at home. `server/server.mjs` speaks to home-api for it, so the page
+holds no token.
 
 ## Updates
 

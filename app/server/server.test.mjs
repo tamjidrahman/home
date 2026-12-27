@@ -24,7 +24,7 @@ before(async () => {
   writeFileSync(join(web, "index.html"), "<html><head></head><body>app</body></html>");
   mkdirSync(join(web, "_expo/static"), { recursive: true });
   writeFileSync(join(web, "_expo/static/a.js"), "1");
-  page = createPage({ api: `http://127.0.0.1:${api.address().port}`, folders: [web] });
+  page = createPage({ api: `http://127.0.0.1:${api.address().port}`, folders: [web], houseNames: ["home.house.test"] });
   await new Promise((done) => page.listen(0, "127.0.0.1", done));
   at = `http://127.0.0.1:${page.address().port}`;
 });
@@ -66,6 +66,17 @@ test("refuses a command that did not come from the page's own script", async () 
 
   assert.equal(reply.status, 403);
   assert.equal(seen.length, count);
+});
+
+// Intent: the API takes this header in place of a sign-in, so only the house may cause it.
+test("tells the API of the house only by the house's own name", async () => {
+  await raw("/api/home", { Host: "home.house.test" });
+  assert.equal(seen.at(-1).headers["x-home-request"], "1");
+
+  for (const Host of ["elsewhere.test", "home.house.test.elsewhere.test", "192.168.50.232:3000"]) {
+    await raw("/api/home", { Host, "X-Forwarded-Host": "home.house.test", "X-Home-Request": "1" });
+    assert.equal(seen.at(-1).headers["x-home-request"], undefined, Host);
+  }
 });
 
 test("passes on a command from the page", async () => {

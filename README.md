@@ -2,21 +2,23 @@ config driven React UI, fastapi API, CLI for homeassistant
 
 ## Signing in
 
-home.basha.cloud asks for an Authentik sign-in. The browser only talks to the
-page's own server, which passes Authentik's signed assertion to the API. The
-API checks it and talks to Home Assistant with its own token, so no browser
-holds one. Sign out ends the Authentik session itself, so it signs out of the
-other apps behind it too.
+home.basha.cloud needs no sign-in: only the house and the VPN reach it, so anyone
+on the wifi can control the home. The browser only talks to the page's own
+server, which asks the API. The API lets it in for coming by `api.basha.cloud`,
+one of its `HOUSE_NAMES`, with the header `X-Home-Request`, which another website
+cannot send. It talks to Home Assistant with its own token.
+
+To ask for a sign-in again, take both `HOUSE_NAMES` out of `home.nomad` and set
+`auth = "forward"` on `home-ui`. The page then passes Authentik's signed
+assertion to the API, which checks it. That needs the setup below.
 
 The phone app (`home-mobile`) has no page server, so it signs in to Authentik
 itself and sends its access token as `Authorization: Bearer`. The API checks
 that against Authentik's published keys.
 
-The API refuses every request without one of the two, apart from `/health` and
-Claude's way in below, so it stays shut even when the proxy in front of it asks for no
-sign-in.
+The API refuses everything else, apart from `/health` and Claude's way in below.
 
-The deploy needs:
+A sign-in on the page needs:
 
 - In Authentik, a proxy provider in "forward auth (single application)" mode
   for `https://home.basha.cloud`, its application, and that application added

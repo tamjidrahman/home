@@ -30,6 +30,17 @@ from homeassistant.thermostat import Thermostat
 from homeassistant.vacuum import Vacuum, get_room_data
 
 
+def from_the_house(request: Request) -> bool:
+    """Whether this came by a name that only the house and the VPN can reach.
+
+    The relay passes on public names alone, so a request from the internet never
+    carries one of these. The header is one that another website, open in someone's
+    browser at home, cannot add: that takes a permission this API never gives.
+    """
+    names = {name for name in os.getenv("HOUSE_NAMES", "").split(",") if name}
+    return request.headers.get("host", "").lower() in names and "x-home-request" in request.headers
+
+
 def signed_in(assertion: str) -> bool:
     """Whether Authentik signed this for the home application.
 
@@ -134,7 +145,7 @@ class SignInMiddleware(BaseHTTPMiddleware):
         if request.scope["path"] == "/health":
             return await call_next(request)
 
-        if not signed_in(request.headers.get("X-authentik-jwt", "")):
+        if not from_the_house(request) and not signed_in(request.headers.get("X-authentik-jwt", "")):
             try:
                 # Reads Authentik's keys now and then, which would hold up every request.
                 allowed = await run_in_threadpool(phone_signed_in, request.headers.get("Authorization", ""))
