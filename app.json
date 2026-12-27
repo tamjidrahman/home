@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "basha",
+    "slug": "home-mobile",
+    "scheme": "basha",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "io.tamjid.basha"
+    },
+    "android": {
+      "package": "io.tamjid.basha"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ]
+  }
+}
