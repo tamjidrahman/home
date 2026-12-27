@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { silent, type Thermostat } from './api';
-import { THERMOSTAT } from './config';
 import { useHome } from './home';
 import { font, useTheme } from './theme';
 import { IconButton, SilentRow, Txt } from './ui';
@@ -58,18 +57,18 @@ function Stepper({
 export function Climate({ name, state }: { name: string; state: Thermostat }) {
   const theme = useTheme();
   const { run } = useHome();
-  const { target, low, high, mode, action, temperature } = state;
+  const { target_temperature: target, target_temperature_low: low, target_temperature_high: high, mode, action, temperature } = state;
   if (silent(mode)) return <SilentRow name="Thermostat" />;
 
-  const set = (data: Record<string, number>, change: Record<string, number>) =>
-    run('the thermostat', [{ domain: 'climate', service: 'set_temperature', data: { entity_id: THERMOSTAT, ...data } }], {
+  const set = (command: string, params: Record<string, number>, change: Record<string, number>) =>
+    run('the thermostat', [{ kind: 'thermostat', command, names: [name], params }], {
       kind: 'thermostat',
       names: [name],
       set: change,
     });
   // Home Assistant takes a range only as a pair.
   const setRange = (nextLow: number, nextHigh: number) =>
-    set({ target_temp_low: nextLow, target_temp_high: nextHigh }, { low: nextLow, high: nextHigh });
+    set('set_range', { low: nextLow, high: nextHigh }, { target_temperature_low: nextLow, target_temperature_high: nextHigh });
 
   const range = mode === 'heat_cool' && low != null && high != null;
   const working = action === 'heating' || action === 'cooling';
@@ -84,7 +83,7 @@ export function Climate({ name, state }: { name: string; state: Thermostat }) {
           </Txt>
         </View>
         {!range && target != null && (
-          <Stepper label="Set to" value={target} onSet={(next) => set({ temperature: next }, { target: next })} />
+          <Stepper label="Set to" value={target} onSet={(next) => set('set', { temperature: next }, { target_temperature: next })} />
         )}
       </View>
       {range && (

@@ -14,19 +14,19 @@ import { useTheme } from '../src/theme';
 
 function Navigator() {
   const theme = useTheme();
-  const { session } = useHome();
-  if (session === undefined) return <View style={{ flex: 1, backgroundColor: theme.bg }} />;
+  const { signedIn } = useHome();
+  if (signedIn === undefined) return <View style={{ flex: 1, backgroundColor: theme.bg }} />;
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.bg } }}>
-      <Stack.Protected guard={session !== null}>
+      <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen
           name="settings"
           options={{ presentation: 'formSheet', sheetAllowedDetents: [0.45], sheetGrabberVisible: true }}
         />
       </Stack.Protected>
-      <Stack.Protected guard={session === null}>
+      <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" />
       </Stack.Protected>
     </Stack>

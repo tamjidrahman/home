@@ -8,7 +8,7 @@ import { pretty, useTheme } from '../../src/theme';
 import { Divider, Group, Screen, SectionHeading, Txt, type IconName } from '../../src/ui';
 import { Vacuum } from '../../src/Vacuum';
 
-function DoorRow({ name, door: { state, lock }, fresh }: { name: string; door: Door; fresh: boolean }) {
+function DoorRow({ name, door: { state, lock_status: lock }, fresh }: { name: string; door: Door; fresh: boolean }) {
   const theme = useTheme();
   const unread = silent(state) || (lock !== undefined && silent(lock));
   const atRisk = state === 'open' || (lock !== undefined && !silent(lock) && lock !== 'locked');
@@ -38,7 +38,7 @@ export default function House() {
   const warning = useWarning();
   const doors = Object.entries(home?.door ?? {});
   const open = doors.filter(([, door]) => door.state === 'open').map(([name]) => name);
-  const unread = doors.some(([, { state, lock }]) => silent(state) || (lock !== undefined && silent(lock)));
+  const unread = doors.some(([, { state, lock_status: lock }]) => silent(state) || (lock !== undefined && silent(lock)));
   const subtitle =
     warning ??
     (open.length === 1

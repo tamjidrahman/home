@@ -6,11 +6,11 @@ import { Button, IconButton, Txt } from '../src/ui';
 
 export default function Settings() {
   const theme = useTheme();
-  const { session, unreachable, signOut } = useHome();
+  const { unreachable, signOut } = useHome();
 
   const confirm = () => {
     if (Platform.OS === 'web') return void signOut();
-    Alert.alert('Sign out?', "You'll need to paste an access token to connect again.", [
+    Alert.alert('Sign out?', "You'll need to sign in with Authentik to use the app again.", [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Sign out', style: 'destructive', onPress: signOut },
     ]);
@@ -22,13 +22,11 @@ export default function Settings() {
         <Txt variant="heading" style={{ flex: 1 }} accessibilityRole="header">Settings</Txt>
         <IconButton icon="close" label="Close" size={24} onPress={() => router.back()} />
       </View>
-      <Txt>Home Assistant</Txt>
-      <Txt variant="detail">{session?.server.replace(/^https?:\/\//, '')}</Txt>
+      <Txt>Your house</Txt>
       <Txt variant="detail" color={unreachable ? theme.destructive : undefined}>{unreachable ?? 'Connected'}</Txt>
       <View style={{ marginTop: 24 }}>
         <Button label="Sign out" onPress={confirm} />
       </View>
-      <Txt variant="detail" style={{ marginTop: 12 }}>Signing out removes the access token from this phone.</Txt>
     </View>
   );
 }

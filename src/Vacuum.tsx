@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { silent, type Vacuum as VacuumState } from './api';
-import { VACUUM } from './config';
+import { silent, type Command, type Vacuum as VacuumState } from './api';
 import { useHome } from './home';
 import { pretty, RADIUS, useTheme } from './theme';
 import { Button, SectionHeading, SilentRow, tapFeedback, Txt } from './ui';
@@ -9,8 +8,8 @@ import { Button, SectionHeading, SilentRow, tapFeedback, Txt } from './ui';
 export function Vacuum({ name, vacuum }: { name: string; vacuum: VacuumState }) {
   const theme = useTheme();
   const { run } = useHome();
-  const [picked, setPicked] = useState<number[]>([]);
-  const { status, rooms, canPause, canReturn } = vacuum;
+  const [picked, setPicked] = useState<string[]>([]);
+  const { status, rooms, can_pause, can_return } = vacuum;
 
   if (silent(status)) {
     return (
@@ -26,24 +25,20 @@ export function Vacuum({ name, vacuum }: { name: string; vacuum: VacuumState }) 
   const failed = status === 'error';
   const idle = !cleaning && !paused && !failed && status !== 'returning';
 
-  const send = (service: string, next: string) =>
-    run('the vacuum', [{ domain: 'vacuum', service, data: { entity_id: VACUUM } }], {
+  const send = (command: string, next: string, params?: Command['params']) =>
+    run('the vacuum', [{ kind: 'vacuum', command, names: [name], params }], {
       kind: 'vacuum',
       names: [name],
       set: { status: next },
     });
   const start = () => send('start', 'cleaning');
   const cleanRooms = () => {
-    run('the vacuum', [{ domain: 'dreame_vacuum', service: 'vacuum_clean_segment', data: { entity_id: VACUUM, segments: picked } }], {
-      kind: 'vacuum',
-      names: [name],
-      set: { status: 'cleaning' },
-    });
+    send('clean_room', 'cleaning', { rooms: picked });
     setPicked([]);
   };
 
-  const pause = canPause && { label: 'Pause', onPress: () => send('pause', 'paused') };
-  const home = canReturn && { label: 'Send home', onPress: () => send('return_to_base', 'returning') };
+  const pause = can_pause && { label: 'Pause', onPress: () => send('pause', 'paused') };
+  const home = can_return && { label: 'Send home', onPress: () => send('return_home', 'returning') };
   const stop = { label: 'Stop', onPress: () => send('stop', 'idle') };
   const actions: { label: string; onPress: () => void; primary?: boolean }[] = idle
     ? [
@@ -69,22 +64,22 @@ export function Vacuum({ name, vacuum }: { name: string; vacuum: VacuumState }) 
       {idle && rooms.length > 0 && (
         <View style={styles.rooms}>
           {rooms.map((room) => {
-            const selected = picked.includes(room.id);
+            const selected = picked.includes(room);
             return (
               <Pressable
-                key={room.id}
+                key={room}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: selected }}
                 onPress={() => {
                   tapFeedback();
-                  setPicked((prev) => (selected ? prev.filter((id) => id !== room.id) : [...prev, room.id]));
+                  setPicked((prev) => (selected ? prev.filter((other) => other !== room) : [...prev, room]));
                 }}
                 style={[
                   styles.room,
                   { borderColor: selected ? theme.text : theme.border, backgroundColor: selected ? theme.text : 'transparent' },
                 ]}
               >
-                <Txt color={selected ? theme.bg : theme.text} style={{ fontSize: 15 }}>{pretty(room.name)}</Txt>
+                <Txt color={selected ? theme.bg : theme.text} style={{ fontSize: 15 }}>{pretty(room)}</Txt>
               </Pressable>
             );
           })}

@@ -1,12 +1,10 @@
 import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
-import { callService, DEFAULT_SERVER, fetchHome, silent, type Call, type Home, type Kind, type Session } from './api';
-import { getItem, removeItem, setItem } from './storage';
+import { fetchHome, invoke, silent, type Command, type Home, type Kind } from './api';
+import { endSession, redeem, restore, SignedOutError } from './auth';
 import { pretty } from './theme';
 
-const TOKEN_KEY = 'home.token';
-const SERVER_KEY = 'home.server';
 const POLL_MS = 2000;
 // Some devices report a change a few seconds after accepting it.
 const HOLD_MS = 5000;
@@ -18,16 +16,19 @@ type Settings = Record<string, string | number | boolean>;
 type Change = { id: number; kind: Kind; name: string; set: Settings; doneAt?: number };
 
 type HomeContext = {
-  session: Session | null | undefined;
+  /** Undefined until the phone's storage has been read. */
+  signedIn: boolean | undefined;
+  /** Why the last sign-in ended, when it wasn't the person's doing. */
+  ended: string | null;
   home: Home | undefined;
   fresh: boolean;
   // Why Home Assistant can't be read, and the last command that failed.
   unreachable: string | null;
   failure: string | null;
-  signIn: (session: Session) => Promise<void>;
+  signIn: (code: string, verifier: string) => Promise<void>;
   signOut: () => Promise<void>;
   // `what` completes "Couldn't update …".
-  run: (what: string, calls: Call[], change?: { kind: Kind; names: string[]; set: Settings }) => Promise<void>;
+  run: (what: string, commands: Command[], change?: { kind: Kind; names: string[]; set: Settings }) => Promise<void>;
 };
 
 const Context = createContext<HomeContext | null>(null);
@@ -66,7 +67,8 @@ function withChanges(home: Home, changes: Change[]): Home {
 }
 
 export function HomeProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [signedIn, setSignedIn] = useState<boolean>();
+  const [ended, setEnded] = useState<string | null>(null);
   const [reading, setReading] = useState<Home>();
   const [changes, setChanges] = useState<Change[]>([]);
   const [unreachable, setUnreachable] = useState<string | null>(null);
@@ -74,14 +76,21 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   const nextId = useRef(0);
 
   useEffect(() => {
-    (async () => {
-      const [token, server] = await Promise.all([getItem(TOKEN_KEY), getItem(SERVER_KEY)]);
-      setSession(token ? { token, server: server ?? DEFAULT_SERVER } : null);
-    })().catch(() => setSession(null));
+    restore().then(setSignedIn, () => setSignedIn(false));
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await endSession();
+    setSignedIn(false);
+    setEnded(null);
+    setReading(undefined);
+    setChanges([]);
+    setUnreachable(null);
+    setFailure(null);
   }, []);
 
   useEffect(() => {
-    if (!session) return;
+    if (!signedIn) return;
     let stopped = false;
     let busy = false;
     let misses = 0;
@@ -90,15 +99,21 @@ export function HomeProvider({ children }: { children: ReactNode }) {
       busy = true;
       const readAt = Date.now();
       try {
-        const next = await fetchHome(session);
+        const next = await fetchHome();
         if (stopped) return;
         setReading(next);
         setChanges((prev) => settle(prev, next, readAt));
         misses = 0;
         setUnreachable(null);
       } catch (e) {
+        if (stopped) return;
+        if (e instanceof SignedOutError) {
+          await signOut();
+          setEnded(e.message);
+          return;
+        }
         misses += 1;
-        if (!stopped && misses >= MISSES_BEFORE_STALE) setUnreachable((e as Error).message);
+        if (misses >= MISSES_BEFORE_STALE) setUnreachable((e as Error).message);
       } finally {
         busy = false;
       }
@@ -113,7 +128,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
       clearInterval(timer);
       subscription.remove();
     };
-  }, [session]);
+  }, [signedIn, signOut]);
 
   useEffect(() => {
     if (!failure) return;
@@ -122,15 +137,14 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   }, [failure]);
 
   const run = useCallback<HomeContext['run']>(
-    async (what, calls, change) => {
-      if (!session) return;
+    async (what, commands, change) => {
       const id = nextId.current++;
       if (change) {
         const { kind, names, set } = change;
         setChanges((prev) => hold(prev, names.map((name) => ({ id, kind, name, set }))));
       }
       setFailure(null);
-      const results = await Promise.allSettled(calls.map((call) => callService(session, call)));
+      const results = await Promise.allSettled(commands.map(invoke));
       if (results.some((r) => r.status === 'rejected')) {
         setChanges((prev) => prev.filter((c) => c.id !== id));
         setFailure(`Couldn't update ${what}.`);
@@ -140,29 +154,25 @@ export function HomeProvider({ children }: { children: ReactNode }) {
       const doneAt = Date.now();
       setChanges((prev) => prev.map((c) => (c.id === id ? { ...c, doneAt } : c)));
     },
-    [session],
+    [],
   );
 
-  const signIn = useCallback(async (next: Session) => {
-    const first = await fetchHome(next);
-    await Promise.all([setItem(TOKEN_KEY, next.token), setItem(SERVER_KEY, next.server)]);
-    setReading(first);
-    setSession(next);
-  }, []);
-
-  const signOut = useCallback(async () => {
-    await removeItem(TOKEN_KEY);
-    setSession(null);
-    setReading(undefined);
-    setChanges([]);
-    setUnreachable(null);
-    setFailure(null);
+  const signIn = useCallback(async (code: string, verifier: string) => {
+    await redeem(code, verifier);
+    try {
+      setReading(await fetchHome());
+    } catch (e) {
+      await endSession();
+      throw e instanceof SignedOutError ? new Error("You signed in, but the house didn't accept it.") : e;
+    }
+    setEnded(null);
+    setSignedIn(true);
   }, []);
 
   const home = useMemo(() => reading && withChanges(reading, changes), [reading, changes]);
   const value = useMemo(
-    () => ({ session, home, fresh: !unreachable, unreachable, failure, signIn, signOut, run }),
-    [session, home, unreachable, failure, signIn, signOut, run],
+    () => ({ signedIn, ended, home, fresh: !unreachable, unreachable, failure, signIn, signOut, run }),
+    [signedIn, ended, home, unreachable, failure, signIn, signOut, run],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
@@ -177,6 +187,6 @@ export function useHome(): HomeContext {
 export function useWarning(): string | null {
   const { home, fresh } = useHome();
   if (!fresh) return null;
-  const door = Object.entries(home?.door ?? {}).find(([, { lock }]) => lock !== undefined && lock !== 'locked' && !silent(lock));
-  return door ? `${pretty(door[0])} is ${door[1].lock}` : null;
+  const door = Object.entries(home?.door ?? {}).find(([, { lock_status: lock }]) => lock !== undefined && lock !== 'locked' && !silent(lock));
+  return door ? `${pretty(door[0])} is ${door[1].lock_status}` : null;
 }
