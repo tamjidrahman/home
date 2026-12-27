@@ -1,25 +1,10 @@
-# syntax=docker/dockerfile:1
-
-FROM node:20-alpine AS deps
+# The page in web/ is built in the home-mobile repo, so there is nothing to build here.
+FROM node:24-alpine
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
-
-FROM node:20-alpine AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
-RUN npm run build
-
-FROM node:20-alpine AS runner
-WORKDIR /app
-ENV NODE_ENV=production
-ENV PORT=3000
-ENV HOSTNAME=0.0.0.0
-
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/.next/standalone ./
-COPY --from=builder /app/.next/static ./.next/static
-
+ENV NODE_ENV=production PORT=3000
+COPY server.mjs package.json ./
+COPY public ./public
+COPY web ./web
+USER node
 EXPOSE 3000
-CMD ["node", "server.js"]
+CMD ["node", "server.mjs"]
