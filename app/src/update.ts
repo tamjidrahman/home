@@ -1,5 +1,7 @@
 // A phone gets its updates from TestFlight. The web build, which the desktop app
 // runs too, uses update.web.ts in place of this file.
+import Constants from 'expo-constants';
+
 export type Update = {
   /** The version running, where it has a number. */
   version: string | null;
@@ -11,7 +13,12 @@ export type Update = {
   failure: string | null;
 };
 
-const NONE: Update = { version: null, ready: false, next: null, busy: false, failure: null };
+// TestFlight builds share a version and differ by build number. Expo Go has no build number of ours.
+const build = Constants.platform?.ios?.buildNumber;
+const version = Constants.expoConfig?.version;
+const detail = __DEV__ ? 'development' : build;
 
-export const useUpdate = (): Update => NONE;
+const CURRENT: Update = { version: version ? `${version}${detail ? ` (${detail})` : ''}` : null, ready: false, next: null, busy: false, failure: null };
+
+export const useUpdate = (): Update => CURRENT;
 export const install = async (): Promise<void> => {};
