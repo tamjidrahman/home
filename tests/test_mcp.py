@@ -4,7 +4,7 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
-from test_api import CLIENT_SECRET, OTHER_KEY, SERVER_TOKEN, api, authentik, ha, phone, settings, sign_in  # noqa: F401
+from test_api import CLIENT_SECRET, OTHER_KEY, SERVER_TOKEN, api, authentik, ha, on_song, phone, queued, settings, sign_in  # noqa: F401
 
 CLAUDE = "home-mcp"
 ISSUER = "https://sso.test/application/o/home-mcp/"
@@ -118,10 +118,10 @@ def test_an_unreachable_authentik_is_not_a_refusal(ha, authentik, public):
 def test_the_tools_say_which_of_them_change_the_house(authentik, public):
     tools = {tool["name"]: tool for tool in ask(public, "tools/list").json()["result"]["tools"]}
 
-    assert [name for name, tool in tools.items() if tool["annotations"]["readOnlyHint"]] == ["get_home"]
+    assert [name for name, tool in tools.items() if tool["annotations"]["readOnlyHint"]] == ["get_home", "search_music", "get_queue"]
     assert set(tools) == {
         "get_home", "set_lights", "set_automatic_lighting", "set_adaptive_lighting",
-        "control_music", "set_thermostat", "control_vacuum",
+        "control_music", "search_music", "play_music", "get_queue", "change_queue", "set_thermostat", "control_vacuum",
     }  # fmt: skip
 
 
@@ -150,6 +150,7 @@ def test_reading_the_house_takes_one_read_and_leaves_the_key_out(ha, authentik, 
         ("set_adaptive_lighting", {"on": False}, [("switch/turn_off", {"entity_id": "switch.adaptive_lighting_adaptive_lighting"})]),
         ("control_music", {"speakers": ["office"], "action": "play", "volume_percent": 20}, [("media_player/volume_set", {"entity_id": "media_player.office", "volume_level": 0.2}), ("media_player/media_play", {"entity_id": "media_player.office"})]),
         ("control_music", {"speakers": ["office"], "muted": False}, [("media_player/volume_mute", {"entity_id": "media_player.office", "is_volume_muted": False})]),
+        ("control_music", {"speakers": ["office"], "shuffle": True}, [("media_player/shuffle_set", {"entity_id": "media_player.office", "shuffle": True})]),
         ("control_vacuum", {"action": "return_to_dock"}, [("vacuum/return_to_base", {"entity_id": "vacuum.x40_ultra"})]),
     ],
 )  # fmt: skip
@@ -213,6 +214,11 @@ def test_the_vacuum_cleans_the_rooms_named(ha, authentik, public, rooms):
         ("set_lights", {"lights": ["office"], "brightness_percent": 0}),
         ("control_music", {"speakers": ["office"], "volume_percent": 150}),
         ("control_music", {"speakers": ["office"]}),
+        ("play_music", {"speaker": "office", "uri": "http://elsewhere.test/a.mp3", "when": "now"}),
+        ("play_music", {"speaker": "attic", "uri": "spotify:track:" + "a" * 22, "when": "now"}),
+        ("play_music", {"speaker": "office", "uri": "spotify:track:" + "a" * 22}),
+        ("search_music", {"query": ""}),
+        ("change_queue", {"speaker": "office", "action": "clear", "index": 0, "uri": "x"}),
         ("set_adaptive_lighting", {}),
         ("control_vacuum", {"action": "clean_rooms"}),
         ("control_vacuum", {"action": "start", "rooms": ["Kitchen"]}),
@@ -233,3 +239,76 @@ def test_a_silent_home_assistant_is_named(ha, authentik, public):
     for tool, arguments in [("get_home", {}), ("set_lights", {"lights": ["office"], "on": True})]:
         result = use(public, tool, **arguments)
         assert result["isError"] and "Home Assistant is not answering" in result["content"][0]["text"]
+
+
+TRACK = "spotify:track:" + "a" * 22
+
+
+def test_searching_gives_what_play_music_takes(ha, authentik, public, monkeypatch):
+    pick = {"uri": TRACK, "title": "Movement", "by": "Hozier"}
+    found = {"tracks": [{**pick, "picture": "https://i.scdn.co/x"}], "albums": [], "playlists": []}
+    monkeypatch.setattr(api.spotify, "search", lambda query: found)
+
+    result = use(public, "search_music", query="movement")
+
+    assert json.loads(result["content"][0]["text"]) == {"tracks": [pick], "albums": [], "playlists": []}
+    assert ha.calls == []
+
+
+def test_a_search_that_fails_says_why(ha, authentik, public, monkeypatch):
+    monkeypatch.delenv("SPOTIFY_CLIENT_ID", raising=False)
+
+    result = use(public, "search_music", query="movement")
+
+    assert result["isError"] and "Spotify isn't set up" in result["content"][0]["text"]
+
+
+@pytest.mark.parametrize("when, enqueue", [("now", "replace"), ("next", "next"), ("last", "add")])
+def test_music_plays_when_it_was_asked_to(ha, authentik, public, when, enqueue):
+    ha.changed = on_song(1)
+
+    assert not use(public, "play_music", speaker="office", uri=TRACK, when=when).get("isError")
+    body = {"entity_id": "media_player.office", "media_content_type": "music", "media_content_id": TRACK, "enqueue": enqueue}
+    assert sent(ha) == [("media_player/play_media", body)]
+
+
+# Intent: Claude never says a song is queued where nobody would hear it.
+@pytest.mark.parametrize("changed", [{}, on_song(1, source="Spotify Connect")])
+def test_music_joins_no_queue_that_is_not_playing(ha, authentik, public, changed):
+    ha.changed = changed
+
+    result = use(public, "play_music", speaker="office", uri=TRACK, when="next")
+
+    assert result["isError"] and "Use now" in result["content"][0]["text"]
+    assert sent(ha) == []
+
+
+def test_the_queue_can_be_read(ha, authentik, public):
+    ha.changed = on_song(1)
+    ha.queue = queued("a", "b")
+
+    queue = json.loads(use(public, "get_queue", speaker="office")["content"][0]["text"])
+
+    assert queue == {"total": 1, "songs": [{"index": 1, "uri": "x-sonos-spotify:b", "title": "b", "by": "by b"}]}
+
+
+# Intent: skipping works by any speaker in the group, though only its leader takes it.
+@pytest.mark.parametrize(
+    "action, service, entity",
+    [("skip_to", "sonos/play_queue", "media_player.kitchen"), ("remove", "sonos/remove_from_queue", "media_player.office")],
+)
+def test_the_queue_can_be_changed(ha, authentik, public, action, service, entity):
+    ha.changed = on_song(1, group_members=["media_player.kitchen", "media_player.office"])
+    ha.queue = queued("a", "b")
+
+    assert not use(public, "change_queue", speaker="office", action=action, index=1, uri="x-sonos-spotify:b").get("isError")
+    assert sent(ha)[-1] == (service, {"entity_id": entity, "queue_position": 1})
+
+
+def test_a_queue_that_moved_on_is_left_alone(ha, authentik, public):
+    ha.queue = queued("a", "b")
+
+    result = use(public, "change_queue", speaker="office", action="remove", index=0, uri="x-sonos-spotify:b")
+
+    assert result["isError"] and "The queue has changed" in result["content"][0]["text"]
+    assert [path for path, _ in sent(ha)] == ["sonos/get_queue"]

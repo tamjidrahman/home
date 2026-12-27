@@ -43,8 +43,9 @@ OAuth2/OpenID provider:
 ## Claude
 
 `https://api.tamjid.io/mcp` gives Claude the house as tools
-(`homeassistant/mcp_server.py`): one that reads it, and six that change lights,
-music, the thermostat and the vacuum. Claude can read the doors and has no tool
+(`homeassistant/mcp_server.py`): three that read the house, the
+music queue and Spotify's catalogue, and eight that change lights, music, the
+thermostat and the vacuum. Claude can read the doors and has no tool
 that moves a lock.
 
 `api.tamjid.io` is on the internet. The API answers only `/mcp` there, and the
