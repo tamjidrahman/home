@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { silent, type Command, type Vacuum as VacuumState } from './api';
+import { fetchFloorPlan, silent, type Command, type FloorPlan as FloorPlanState, type Vacuum as VacuumState } from './api';
+import { FloorPlan } from './FloorPlan';
 import { useHome } from './home';
 import { pretty, RADIUS, useTheme } from './theme';
 import { Button, SilentRow, tapFeedback, Txt } from './ui';
@@ -11,11 +12,40 @@ export function vacuumWords(status: string): string {
   return status === 'returning' ? 'Heading home' : pretty(status);
 }
 
+const MAP_RETRY_MS = 5000;
+
+/** The last plan stays up while a newer one loads, or if that one can't be read. */
+function useFloorPlan(name: string, drawn: string | null | undefined): FloorPlanState | undefined {
+  const [plan, setPlan] = useState<FloorPlanState>();
+
+  useEffect(() => {
+    if (!drawn) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const load = async () => {
+      try {
+        const next = await fetchFloorPlan(name);
+        if (!stopped) setPlan(next);
+      } catch {
+        if (!stopped) timer = setTimeout(load, MAP_RETRY_MS);
+      }
+    };
+    load();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [name, drawn]);
+
+  return drawn ? plan : undefined;
+}
+
 export function Vacuum({ name, vacuum }: { name: string; vacuum: VacuumState }) {
   const theme = useTheme();
   const { run } = useHome();
   const [picked, setPicked] = useState<string[]>([]);
-  const { status, rooms, can_pause, can_return } = vacuum;
+  const { status, rooms, can_pause, can_return, map_drawn } = vacuum;
+  const plan = useFloorPlan(name, map_drawn);
 
   if (silent(status)) return <SilentRow name="Vacuum" />;
 
@@ -36,6 +66,9 @@ export function Vacuum({ name, vacuum }: { name: string; vacuum: VacuumState }) 
     setPicked([]);
   };
 
+  const toggle = (room: string) =>
+    setPicked((prev) => (prev.includes(room) ? prev.filter((other) => other !== room) : [...prev, room]));
+
   const pause = can_pause && { label: 'Pause', onPress: () => send('pause', 'paused') };
   const home = can_return && { label: 'Send home', onPress: () => send('return_home', 'returning') };
   const stop = { label: 'Stop', onPress: () => send('stop', 'idle') };
@@ -55,7 +88,13 @@ export function Vacuum({ name, vacuum }: { name: string; vacuum: VacuumState }) 
 
   return (
     <>
-      {idle && rooms.length > 0 && (
+      {plan && (
+        <View style={{ marginBottom: 20 }}>
+          <FloorPlan plan={plan} rooms={idle ? rooms : []} picked={idle ? picked : []} working={cleaning} onPick={toggle} />
+          {idle && <Txt variant="detail" style={styles.hint}>Tap a room to clean only that one</Txt>}
+        </View>
+      )}
+      {!plan && idle && rooms.length > 0 && (
         <View style={styles.rooms}>
           {rooms.map((room) => {
             const selected = picked.includes(room);
@@ -66,7 +105,7 @@ export function Vacuum({ name, vacuum }: { name: string; vacuum: VacuumState }) 
                 accessibilityState={{ checked: selected }}
                 onPress={() => {
                   tapFeedback();
-                  setPicked((prev) => (selected ? prev.filter((other) => other !== room) : [...prev, room]));
+                  toggle(room);
                 }}
                 style={[
                   styles.room,
@@ -94,4 +133,5 @@ const styles = StyleSheet.create({
   rooms: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
   room: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderRadius: RADIUS, paddingHorizontal: 14 },
   actions: { flexDirection: 'row', gap: 12 },
+  hint: { textAlign: 'center', marginTop: 12 },
 });

@@ -22,6 +22,7 @@ Still open:
 
 Decided:
 
+- On the map, terracotta is only ever the vacuum; rooms stay neutral.
 - The app shows the back door lock but can't lock or unlock it.
 - No server on the cluster for now; TestFlight replaces the dev server.
 
@@ -47,6 +48,7 @@ added to the Authentik provider first.
 - `src/auth.ts`: the Authentik sign-in, and renewing it.
 - `src/api.ts`: reads and commands to home-api.
 - `src/home.tsx`: polling every 2 s, and holding a tap's result until the house agrees.
+- `src/FloorPlan.tsx`: the vacuum's map, which is also how rooms are picked.
 - `src/ui.tsx`: shared controls. `LevelRow` is the light and volume row.
 
 ## Worth knowing

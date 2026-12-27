@@ -23,7 +23,23 @@ export type Thermostat = {
   target_temperature_low: number | null;
   target_temperature_high: number | null;
 };
-export type Vacuum = { status: string; rooms: string[]; can_pause: boolean; can_return: boolean };
+export type Vacuum = {
+  status: string;
+  rooms: string[];
+  can_pause: boolean;
+  can_return: boolean;
+  /** When the map was last drawn; null when there is none to show. */
+  map_drawn?: string | null;
+};
+export type Point = [number, number];
+/** All on one grid of 30 cm squares, y pointing down. */
+export type FloorPlan = {
+  width: number;
+  height: number;
+  rooms: { name: string; outline: Point[]; label: { x: number; y: number; width: number }; in_job: boolean }[];
+  dock: Point | null;
+  vacuum: Point | null;
+};
 export type Door = { state: string; lock_status?: string };
 
 export type Home = {
@@ -76,6 +92,10 @@ export function invoke({ kind, command, names, params = {} }: Command): Promise<
   const pairs = [...names.map((name) => [kind, name]), ...Object.entries(params).flatMap(([key, value]) => [value].flat().map((v) => [key, String(v)]))];
   const query = pairs.map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
   return request(`/${kind}/${command}?${query}`, 'POST');
+}
+
+export function fetchFloorPlan(vacuum: string): Promise<FloorPlan> {
+  return request(`/vacuum/${encodeURIComponent(vacuum)}/map`);
 }
 
 /** Home Assistant signs a picture's own address, so it loads without a sign-in. */
