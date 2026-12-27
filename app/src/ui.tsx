@@ -13,6 +13,12 @@ import { useUpdate } from './update';
 
 const WARMTH_TRACK = 12;
 const WARMTH_THUMB = 24;
+// Taking a screen reader's double tap, and doing nothing with it, keeps it from landing as a tap mid-bar.
+// Android asks for the action, iOS for the handler.
+const slideAccess = {
+  accessibilityActions: [{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }],
+  onAccessibilityTap: () => {},
+};
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -160,7 +166,7 @@ export function Toggle({
   );
 }
 
-/** Dragging along a row, or moving it with the arrow keys. The value is sent once it is let go. */
+/** Tapping a place on a row, dragging along it, or moving it with the arrow keys. The value is sent once it is let go. */
 function useSlide({
   value,
   min,
@@ -168,6 +174,7 @@ function useSlide({
   step,
   by,
   notch,
+  inset = 0,
   enabled,
   onCommit,
 }: {
@@ -179,6 +186,8 @@ function useSlide({
   by: number;
   /** How far apart the ticks felt during a drag are. */
   notch: number;
+  /** How far in from the edge of what is touched the bar starts. */
+  inset?: number;
   enabled: boolean;
   onCommit: (value: number) => void;
 }) {
@@ -212,6 +221,19 @@ function useSlide({
     })
     .onFinalize(() => setDrag(null));
 
+  // A finger that moves is dragging or scrolling, so only a still one picks a place.
+  const tap = Gesture.Tap()
+    .enabled(enabled)
+    .runOnJS(true)
+    .maxDistance(8)
+    .onEnd((e, success) => {
+      if (!success) return;
+      const next = clamp(min + ((e.x - inset) / width) * (max - min));
+      if (next === value) return;
+      dropFeedback();
+      onCommit(next);
+    });
+
   const commitKeys = () => {
     if (drag === null) return;
     setDrag(null);
@@ -231,7 +253,7 @@ function useSlide({
 
   return {
     drag,
-    pan,
+    gesture: Gesture.Race(pan, tap),
     width,
     clamp,
     onLayout: (e: LayoutChangeEvent) => setWidth(Math.max(1, e.nativeEvent.layout.width)),
@@ -277,7 +299,7 @@ export function Choices<T extends string>({
   );
 }
 
-/** A row that is its own slider: drag anywhere to set the level. */
+/** A row that is its own slider: tap a place or drag anywhere to set the level. */
 export function LevelRow({
   name,
   kind,
@@ -312,7 +334,7 @@ export function LevelRow({
   onCommit: (level: number) => void;
 }) {
   const theme = useTheme();
-  const { drag, pan, width, clamp, onLayout, keys } = useSlide({
+  const { drag, gesture, width, clamp, onLayout, keys } = useSlide({
     value: level ?? 0,
     min: 0,
     max: 100,
@@ -342,7 +364,7 @@ export function LevelRow({
   return (
     <View style={[styles.level, { backgroundColor: ground ?? theme.card }]}>
       <View style={styles.slider} onLayout={onLayout}>
-        <GestureDetector gesture={pan}>
+        <GestureDetector gesture={gesture}>
           <View
             accessible
             accessibilityRole="adjustable"
@@ -352,9 +374,9 @@ export function LevelRow({
             aria-valuenow={shown}
             aria-valuetext={words}
             {...keys}
-            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+            {...slideAccess}
             onAccessibilityAction={({ nativeEvent: { actionName } }) => {
-              if (level !== null) onCommit(clamp(level + (actionName === 'increment' ? 10 : -10)));
+              if (level !== null && actionName !== 'activate') onCommit(clamp(level + (actionName === 'increment' ? 10 : -10)));
             }}
             style={[styles.levelContent, Platform.OS === 'web' && styles.focus]}
           >
@@ -399,7 +421,17 @@ export function WarmthRow({
 }) {
   const theme = useTheme();
   const value = kelvin ?? (min + max) / 2;
-  const { drag, pan, clamp, onLayout, keys } = useSlide({ value, min, max, step: 50, by: 100, notch: 250, enabled: true, onCommit });
+  const { drag, gesture, clamp, onLayout, keys } = useSlide({
+    value,
+    min,
+    max,
+    step: 50,
+    by: 100,
+    notch: 250,
+    inset: WARMTH_THUMB / 2,
+    enabled: true,
+    onCommit,
+  });
   useEffect(() => {
     onSlide(drag);
     return () => onSlide(null);
@@ -408,7 +440,7 @@ export function WarmthRow({
   const known = drag !== null || kelvin !== null;
   const words = known ? `${Math.round(shown / 50) * 50} K` : 'Not known';
   return (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={gesture}>
       <View
         accessible
         accessibilityRole="adjustable"
@@ -418,8 +450,10 @@ export function WarmthRow({
         aria-valuenow={shown}
         aria-valuetext={words}
         {...keys}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={({ nativeEvent: { actionName } }) => onCommit(clamp(value + (actionName === 'increment' ? 250 : -250)))}
+        {...slideAccess}
+        onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+          if (actionName !== 'activate') onCommit(clamp(value + (actionName === 'increment' ? 250 : -250)));
+        }}
         style={[styles.warmth, Platform.OS === 'web' && styles.focus]}
       >
         <View style={styles.warmthWords}>
