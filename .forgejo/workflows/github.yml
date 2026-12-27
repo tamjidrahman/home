@@ -1,0 +1,35 @@
+name: Copy main to GitHub
+
+# Work is pushed to Forgejo, which deploys it. GitHub gets the same commits, since it
+# builds and hosts the Mac app. Only `main` is sent: Forgejo's own push mirror would
+# also delete the tags GitHub makes for releases, and with them the app's updates.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: copy-to-github
+
+jobs:
+  copy:
+    runs-on: home-server
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push main
+        # The key can write to this one repo on GitHub, and nothing else.
+        env:
+          KEY: ${{ secrets.GH_DEPLOY_KEY }}
+        run: |
+          set -eu
+          test -n "$KEY" || { echo "The GH_DEPLOY_KEY secret is missing"; exit 1; }
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          (umask 077; printf '%s\n' "$KEY" > "$dir/key")
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$dir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $dir/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$dir/known_hosts -o StrictHostKeyChecking=yes"
+          # Not forced: if GitHub has commits of its own, this fails rather than lose them.
+          git push git@github.com:tamjidrahman/home.git HEAD:refs/heads/main

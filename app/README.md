@@ -119,8 +119,9 @@ updated, only installed again. A `npm run desktop:build` on a Mac calls itself 1
 - `assets/logo.svg` is the source of the icons. `src-tauri/icons/` comes from `npx tauri icon`,
   given the logo on a rounded white tile.
 - Check a change with `npm run check`, `npx expo-doctor`, and `cargo test` in `src-tauri`.
-- This repo deploys, the API and the page, when `main` is pushed to GitHub. Forgejo's copy syncs every 8
-  hours, so trigger a mirror sync there to deploy at once.
+- Push to Forgejo (`ssh://forgejo@git.basha.cloud:22/tamjid/home.git`), which deploys the API
+  and the page, and copies `main` to GitHub (`.forgejo/workflows/github.yml`). Don't push to
+  GitHub: the copy would then fail.
 
 ## TestFlight
 
