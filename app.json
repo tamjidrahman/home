@@ -9,7 +9,11 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "io.tamjid.basha"
+      "bundleIdentifier": "io.tamjid.basha",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocalNetworkUsageDescription": "basha talks to your house over your home network."
+      }
     },
     "android": {
       "package": "io.tamjid.basha"
@@ -23,6 +27,17 @@
       "expo-router",
       "expo-secure-store",
       "expo-web-browser"
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "c2ee21a2-be65-4ad6-8d2e-cb3565989f40"
+      }
+    },
+    "owner": "tamjid"
   }
 }

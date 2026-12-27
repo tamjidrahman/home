@@ -24,3 +24,13 @@ added to the Authentik provider first.
 - `src/api.ts`: reads and commands to home-api.
 - `src/home.tsx`: polling every 2 s, and holding a tap's result until the house agrees.
 - `src/ui.tsx`: shared controls. `LevelRow` is the light and volume row.
+
+## TestFlight
+
+```bash
+npx eas-cli@latest build --platform ios --profile production --auto-submit
+```
+
+Expo builds it in the cloud and sends it to App Store Connect. Needs a paid Apple
+Developer account. The installed app needs no dev server, and signs in through
+`basha://sign-in`.
