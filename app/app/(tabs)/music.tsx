@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { artworkUrl, musicTargets, silent, type Command, type Speaker } from '../../src/api';
 import { useHome } from '../../src/home';
+import { MusicSearch, SearchBox } from '../../src/MusicSearch';
 import { pretty, RADIUS, useTheme } from '../../src/theme';
 import { Columns, IconButton, LevelRow, Screen, SilentRow, Txt } from '../../src/ui';
 
@@ -50,6 +52,7 @@ function SpeakerRow({ name, speaker }: { name: string; speaker: Speaker }) {
 export default function Music() {
   const theme = useTheme();
   const { home, run } = useHome();
+  const [query, setQuery] = useState('');
   const speakers = home?.speaker ?? {};
   const all = Object.values(speakers);
   const playing = all.some((s) => s.status === 'playing');
@@ -67,40 +70,47 @@ export default function Music() {
 
   return (
     <Screen title="Music">
-      <View style={styles.now}>
-        {current?.artwork ? (
-          <Image source={{ uri: artworkUrl(current.artwork) }} style={styles.art} accessibilityIgnoresInvertColors />
-        ) : (
-          <View style={[styles.art, styles.noArt, { backgroundColor: theme.card }]}>
-            <Ionicons name="musical-notes-outline" size={56} color={theme.muted} />
+      <SearchBox value={query} onChange={setQuery} />
+      {query.trim() ? (
+        <MusicSearch query={query.trim()} speakers={speakers} onPicked={() => setQuery('')} />
+      ) : (
+        <>
+          <View style={styles.now}>
+            {current?.artwork ? (
+              <Image source={{ uri: artworkUrl(current.artwork) }} style={styles.art} accessibilityIgnoresInvertColors />
+            ) : (
+              <View style={[styles.art, styles.noArt, { backgroundColor: theme.card }]}>
+                <Ionicons name="musical-notes-outline" size={56} color={theme.muted} />
+              </View>
+            )}
+            <View style={styles.words}>
+              <Txt variant="heading" numberOfLines={2} style={styles.centered}>{current?.media_title ?? (playing ? 'Untitled' : 'Nothing playing')}</Txt>
+              {current?.media_artist && <Txt variant="detail" numberOfLines={1} style={[styles.centered, { marginTop: 2 }]}>{current.media_artist}</Txt>}
+            </View>
           </View>
-        )}
-        <View style={styles.words}>
-          <Txt variant="heading" numberOfLines={2} style={styles.centered}>{current?.media_title ?? (playing ? 'Untitled' : 'Nothing playing')}</Txt>
-          {current?.media_artist && <Txt variant="detail" numberOfLines={1} style={[styles.centered, { marginTop: 2 }]}>{current.media_artist}</Txt>}
-        </View>
-      </View>
-      <View style={styles.transport}>
-        <IconButton icon="play-skip-back" label="Previous song" size={26} disabled={disabled} onPress={() => send('previous')} />
-        <IconButton
-          look="primary"
-          icon={playing ? 'pause' : 'play'}
-          label={playing ? 'Pause' : 'Play'}
-          size={28}
-          disabled={disabled}
-          onPress={() => (playing ? send('pause', 'paused') : send('play', 'playing'))}
-        />
-        <IconButton icon="play-skip-forward" label="Next song" size={26} disabled={disabled} onPress={() => send('next')} />
-      </View>
-      <Columns items={Object.entries(speakers)}>
-        {(shown) => (
-          <View style={{ gap: 8 }}>
-            {shown.map(([name, speaker]) => (
-              <SpeakerRow key={name} name={name} speaker={speaker} />
-            ))}
+          <View style={styles.transport}>
+            <IconButton icon="play-skip-back" label="Previous song" size={26} disabled={disabled} onPress={() => send('previous')} />
+            <IconButton
+              look="primary"
+              icon={playing ? 'pause' : 'play'}
+              label={playing ? 'Pause' : 'Play'}
+              size={28}
+              disabled={disabled}
+              onPress={() => (playing ? send('pause', 'paused') : send('play', 'playing'))}
+            />
+            <IconButton icon="play-skip-forward" label="Next song" size={26} disabled={disabled} onPress={() => send('next')} />
           </View>
-        )}
-      </Columns>
+          <Columns items={Object.entries(speakers)}>
+            {(shown) => (
+              <View style={{ gap: 8 }}>
+                {shown.map(([name, speaker]) => (
+                  <SpeakerRow key={name} name={name} speaker={speaker} />
+                ))}
+              </View>
+            )}
+          </Columns>
+        </>
+      )}
     </Screen>
   );
 }

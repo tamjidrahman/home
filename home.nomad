@@ -11,8 +11,9 @@
 # The page passes Authentik's signed assertion to the API, which checks it
 # and then talks to Home Assistant with its own token.
 #
-# Secrets (SERVICE_HOMEASSISTANT_TOKEN and the Authentik provider's
-# AUTHENTIK_CLIENT_ID and AUTHENTIK_CLIENT_SECRET) come from Vault at
+# Secrets (SERVICE_HOMEASSISTANT_TOKEN, the Authentik provider's
+# AUTHENTIK_CLIENT_ID and AUTHENTIK_CLIENT_SECRET, and the Spotify app's
+# SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET) come from Vault at
 # `secret/services/home` via workload identity — see the `identity` +
 # `vault` + `template` blocks on the api task below.
 # CI no longer passes them as `-var`.
@@ -102,6 +103,8 @@ MCP_OIDC_CLIENT_ID=home-mcp
 SERVICE_HOMEASSISTANT_TOKEN={{ .Data.data.service_token }}
 {{ with .Data.data.authentik_client_id }}AUTHENTIK_CLIENT_ID={{ . }}{{ end }}
 {{ with .Data.data.authentik_client_secret }}AUTHENTIK_CLIENT_SECRET={{ . }}{{ end }}
+{{ with .Data.data.spotify_client_id }}SPOTIFY_CLIENT_ID={{ . }}{{ end }}
+{{ with .Data.data.spotify_client_secret }}SPOTIFY_CLIENT_SECRET={{ . }}{{ end }}
 {{ end }}
 EOF
         destination = "secrets/env"

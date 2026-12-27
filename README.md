@@ -99,6 +99,17 @@ can be added to a phone's home screen. It keeps no copy of what the devices
 said, so it needs the house to answer. When its latest answer is no longer
 fresh, a door with a lock reads "Last read:" and drops the closed padlock.
 
+## Choosing music
+
+The Music tab searches Spotify through `GET /music/search` (`spotify.py`), and
+`POST /speaker/play_spotify` has Home Assistant play the pick on a Sonos speaker, in
+place of its queue. Sonos plays it with the Spotify account linked in the Sonos app.
+
+The search needs a Spotify developer app, whose owner needs Premium: put its
+`spotify_client_id` and `spotify_client_secret` in Vault at `secret/services/home`.
+It signs in as the app alone, so it sees nobody's own playlists. Without them the
+search says it isn't set up, and the rest works as before.
+
 ## The vacuum's map
 
 `GET /vacuum/{name}/map` gives the phone app the rooms as outlines, with the dock

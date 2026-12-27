@@ -4,7 +4,7 @@ from enum import Enum
 from contextlib import asynccontextmanager
 from functools import cache
 from pathlib import Path
-from typing import get_args, get_origin
+from typing import Annotated, get_args, get_origin
 from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -14,6 +14,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 
+import spotify
 from homeassistant import client, mcp_server
 from homeassistant.adaptive_lighting import AdaptiveLighting
 from homeassistant.commandable import CommandableGroup
@@ -21,7 +22,7 @@ from homeassistant.door import Door
 from homeassistant.floorplan import floor_plan
 from homeassistant.house import read_house
 from homeassistant.light import Light, LightGroup
-from homeassistant.speaker import Speaker, SpeakerGroup
+from homeassistant.speaker import NotPlayableError, Speaker, SpeakerGroup
 from homeassistant.thermostat import Thermostat
 from homeassistant.vacuum import Vacuum, get_room_data
 
@@ -175,6 +176,17 @@ def home_assistant_error(request: Request, error: client.HomeAssistantError):
     return JSONResponse(status_code=502, content={"detail": str(error)})
 
 
+@app.exception_handler(spotify.SpotifyError)
+def spotify_error(request: Request, error: spotify.SpotifyError):
+    status_code = 503 if isinstance(error, spotify.NotSetUpError) else 502
+    return JSONResponse(status_code=status_code, content={"detail": str(error)})
+
+
+@app.exception_handler(NotPlayableError)
+def not_playable(request: Request, error: NotPlayableError):
+    return JSONResponse(status_code=422, content={"detail": str(error)})
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -315,6 +327,13 @@ register_routes("adaptive_lighting", adaptive_lightings, app)
 """ Speakers """
 speakers = [Speaker(s["entity_id"]) for s in config["speakers"]]
 register_routes("speaker", speakers, app)
+
+
+@app.get("/music/search", tags=["music"])
+def music_search(query: Annotated[str, Query(min_length=1, max_length=100)]):
+    """Songs, albums and playlists on Spotify, for a speaker's play_spotify."""
+    return spotify.search(query)
+
 
 """ Thermostat """
 thermostats = [Thermostat(config["thermostat"]["entity_id"])]

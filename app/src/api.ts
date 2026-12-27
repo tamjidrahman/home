@@ -26,6 +26,9 @@ export type Speaker = {
   artwork: string | null;
   group: string;
 };
+/** Something to play, as Spotify has it. */
+export type Pick = { uri: string; title: string; by: string; picture: string | null };
+export type Found = { tracks: Pick[]; albums: Pick[]; playlists: Pick[] };
 export type Thermostat = {
   mode: string;
   action: string | null;
@@ -119,23 +122,32 @@ export function fetchFloorPlan(vacuum: string): Promise<FloorPlan> {
   return request(`/vacuum/${encodeURIComponent(vacuum)}/map`);
 }
 
+export function searchMusic(query: string): Promise<Found> {
+  return request(`/music/search?query=${encodeURIComponent(query)}`);
+}
+
 /** Home Assistant signs a picture's own address, so it loads without a sign-in. */
 export const artworkUrl = (path: string) => new URL(path, HOME_ASSISTANT).href;
 
-// Who a music command goes to: the groups that are playing, else the ones that
-// are paused, else any. One speaker stands for each group, so a group does not
-// skip once per member.
-export function musicTargets(speakers: Record<string, Speaker>) {
+/** Speakers that play together, by the one that leads them. */
+export function musicGroups(speakers: Record<string, Speaker>) {
   const groups = new Map<string, string[]>();
   for (const [name, speaker] of Object.entries(speakers)) {
     if (silent(speaker.status)) continue;
     groups.set(speaker.group, [...(groups.get(speaker.group) ?? []), name]);
   }
-  const all = [...groups];
-  const having = (status: string) => all.filter(([, names]) => names.some((name) => speakers[name].status === status));
+  return [...groups.values()].map((names) => ({ leader: names.find((name) => speakers[name].group === name) ?? names[0], names }));
+}
+
+// Who a music command goes to: the groups that are playing, else the ones that
+// are paused, else any. One speaker stands for each group, so a group does not
+// skip once per member.
+export function musicTargets(speakers: Record<string, Speaker>) {
+  const all = musicGroups(speakers);
+  const having = (status: string) => all.filter(({ names }) => names.some((name) => speakers[name].status === status));
   const chosen = [having('playing'), having('paused'), all].find((found) => found.length) ?? [];
   return {
-    leaders: chosen.map(([leader, names]) => (names.includes(leader) ? leader : names[0])),
-    members: chosen.flatMap(([, names]) => names),
+    leaders: chosen.map(({ leader }) => leader),
+    members: chosen.flatMap(({ names }) => names),
   };
 }

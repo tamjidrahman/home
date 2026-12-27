@@ -635,3 +635,22 @@ def test_a_silent_home_assistant_gives_no_map(ha):
     ha.down = True
 
     assert http.get("/vacuum/vacuum.x40_ultra/map", headers=sign_in()).status_code == 502
+
+
+# Intent: a pick on the phone plays on the speaker it was meant for.
+def test_a_spotify_pick_reaches_the_speaker(ha):
+    uri = "spotify:track:" + "a" * 22
+
+    reply = http.post("/speaker/play_spotify", params={"speaker": "office", "uri": uri}, headers=sign_in())
+
+    assert reply.status_code == 200
+    body = {"entity_id": "media_player.office", "media_content_type": "music", "media_content_id": uri}
+    assert ha.calls == [("POST", "/api/services/media_player/play_media", SERVER_TOKEN, body)]
+
+
+@pytest.mark.parametrize("uri", ["", "http://elsewhere.test/a.mp3", "spotify:track:short", f"spotify:user:{'a' * 22}"])
+def test_a_speaker_plays_nothing_else(ha, uri):
+    reply = http.post("/speaker/play_spotify", params={"speaker": "office", "uri": uri}, headers=sign_in())
+
+    assert reply.status_code == 422
+    assert ha.calls == []

@@ -555,6 +555,8 @@ export function Screen({ title, subtitle, children }: { title: string; subtitle?
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <ScrollView
+        // With the keyboard up, a tap still lands on what it touches.
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={[{ paddingTop: insets.top + (wide ? 32 : 12), paddingHorizontal: wide ? 40 : GUTTER, paddingBottom: 32 }, wide && styles.wide]}
       >
         <View style={styles.header}>

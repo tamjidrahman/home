@@ -1,6 +1,15 @@
+import re
 from typing import Callable, Iterable
 from homeassistant import client
 from homeassistant.commandable import Commandable, CommandableGroup
+
+
+# A song, album or playlist, as Spotify names it.
+SPOTIFY_URI = re.compile(r"spotify:(track|album|playlist):[A-Za-z0-9]{22}")
+
+
+class NotPlayableError(ValueError):
+    """This names no Spotify song, album or playlist."""
 
 
 class Speaker(Commandable):
@@ -50,6 +59,26 @@ class Speaker(Commandable):
     def play(self):
         """Play media on the speaker."""
         self.__run("media_play")
+
+    def play_spotify(self, uri: str):
+        """Play a Spotify song, album or playlist, in place of what is queued.
+
+        Args:
+            uri: As in spotify:album:4aawyAB9vmqN3uQ7FjRGTy.
+        """
+        # Home Assistant would fetch and play any address it is given.
+        if not SPOTIFY_URI.fullmatch(uri):
+            raise NotPlayableError("Not a Spotify song, album or playlist")
+        # Sonos plays it with the Spotify account linked in the Sonos app.
+        return client.command_service(
+            "media_player",
+            "play_media",
+            {
+                "entity_id": self.entity_id,
+                "media_content_type": "music",
+                "media_content_id": uri,
+            },
+        )
 
     def pause(self):
         """Pause media on the speaker."""

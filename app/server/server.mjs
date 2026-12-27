@@ -22,7 +22,7 @@ const PACKED = new Set([".css", ".html", ".js", ".json", ".svg", ".ttf"]);
 const SAFETY = {
   "content-security-policy":
     "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +
-    "img-src 'self' data: https://homeassistant.basha.cloud; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "img-src 'self' data: https://homeassistant.basha.cloud https://*.scdn.co https://*.spotifycdn.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   "referrer-policy": "same-origin",
   "x-content-type-options": "nosniff",
 };
