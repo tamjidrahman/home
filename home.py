@@ -5,8 +5,10 @@ from pathlib import Path
 import toml
 import typer
 
+from homeassistant.adaptive_lighting import AdaptiveLighting
 from homeassistant.commandable import CommandableGroup
 from homeassistant.door import Door
+from homeassistant.house import read_house
 from homeassistant.light import Light, LightGroup
 from homeassistant.speaker import Speaker, SpeakerGroup
 from homeassistant.thermostat import Thermostat
@@ -49,6 +51,17 @@ for command in map(cli_wrapper, lightgroup.get_commands()):
 
 app.add_typer(light_app)
 
+""" Adaptive Lighting"""
+adaptive_lighting_app = typer.Typer(name="adaptive-lighting", help="Adaptive Lighting commands, for the whole house")
+
+adaptive_lighting = AdaptiveLighting(
+    config["adaptive_lighting"]["entity_id"], config["adaptive_lighting"]["sleep_entity_id"]
+)
+for command in map(cli_wrapper, adaptive_lighting.get_commands()):
+    adaptive_lighting_app.command()(command)
+
+app.add_typer(adaptive_lighting_app)
+
 """ Speaker"""
 speaker_app = typer.Typer(name="speaker", help="Speaker commands")
 
@@ -76,7 +89,7 @@ app.add_typer(thermostat_app)
 """ Vacuum"""
 vacuum_app = typer.Typer(name="vacuum", help="Vacuum commands")
 
-vacuum = Vacuum(config["vacuum"]["entity_id"])
+vacuum = Vacuum(config["vacuum"]["entity_id"], map_id=config["vacuum"].get("map_id"))
 for command in map(cli_wrapper, vacuum.get_commands()):
     vacuum_app.command(command.__name__)(command)
 
@@ -93,6 +106,27 @@ for command in map(cli_wrapper, doorgroup.get_commands()):
     door_app.command(command.__name__)(command)
 
 app.add_typer(door_app)
+
+""" House"""
+
+
+@app.command()
+@cli_wrapper
+def status():
+    """Get status of every device in the house, in one read."""
+    house = read_house(
+        lightgroup.commandables,
+        [adaptive_lighting],
+        speakergroup.commandables,
+        [thermostat],
+        [vacuum],
+        doorgroup.commandables,
+    )
+    for speaker in house["speaker"].values():
+        # The artwork's address carries a key to Home Assistant.
+        del speaker["artwork"]
+    return house
+
 
 if __name__ == "__main__":
     app()
