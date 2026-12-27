@@ -38,6 +38,14 @@
             "backgroundColor": "#1D1D1C"
           }
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "basha listens when you ask for music out loud.",
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
       ]
     ],
     "extra": {

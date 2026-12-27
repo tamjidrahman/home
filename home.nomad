@@ -13,7 +13,7 @@
 #
 # Secrets (SERVICE_HOMEASSISTANT_TOKEN, the Authentik provider's
 # AUTHENTIK_CLIENT_ID and AUTHENTIK_CLIENT_SECRET, the Spotify app's
-# SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET, and ANTHROPIC_API_KEY) come from Vault at
+# SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET, ANTHROPIC_API_KEY, and DICTATION_KEY) come from Vault at
 # `secret/services/home` via workload identity — see the `identity` +
 # `vault` + `template` blocks on the api task below.
 # CI no longer passes them as `-var`.
@@ -97,6 +97,7 @@ job "home" {
 HOMEASSISTANT_URL=https://homeassistant.basha.cloud
 PHONE_OIDC_ISSUER=https://sso.tamjid.io/application/o/home-mobile/
 PHONE_OIDC_CLIENT_ID=home-mobile
+DICTATION_URL=https://dictation.basha.cloud
 MCP_URL=https://api.tamjid.io/mcp
 MCP_OIDC_ISSUER=https://sso.tamjid.io/application/o/home-mcp/
 MCP_OIDC_CLIENT_ID=home-mcp
@@ -106,6 +107,7 @@ SERVICE_HOMEASSISTANT_TOKEN={{ .Data.data.service_token }}
 {{ with .Data.data.spotify_client_id }}SPOTIFY_CLIENT_ID={{ . }}{{ end }}
 {{ with .Data.data.spotify_client_secret }}SPOTIFY_CLIENT_SECRET={{ . }}{{ end }}
 {{ with .Data.data.anthropic_api_key }}ANTHROPIC_API_KEY={{ . }}{{ end }}
+{{ with .Data.data.dictation_key }}DICTATION_KEY={{ . }}{{ end }}
 {{ end }}
 EOF
         destination = "secrets/env"

@@ -1,5 +1,6 @@
 import os
 import inspect
+import time
 from enum import Enum
 from contextlib import asynccontextmanager
 from functools import cache
@@ -14,6 +15,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 
+import dictation
 import music_ask
 import spotify
 from homeassistant import client, mcp_server
@@ -186,6 +188,12 @@ def spotify_error(request: Request, error: spotify.SpotifyError):
 @app.exception_handler(music_ask.AskError)
 def ask_error(request: Request, error: music_ask.AskError):
     status_code = 503 if isinstance(error, music_ask.NotSetUpError) else 502
+    return JSONResponse(status_code=status_code, content={"detail": str(error)})
+
+
+@app.exception_handler(dictation.DictationError)
+def dictation_error(request: Request, error: dictation.DictationError):
+    status_code = {dictation.NotSetUpError: 503, dictation.NotARecordingError: 422}.get(type(error), 502)
     return JSONResponse(status_code=status_code, content={"detail": str(error)})
 
 
@@ -399,13 +407,42 @@ register_routes("door", doors, app)
 claude_tools = mcp_server.build(home, lights, adaptive_lightings[0], speakers, thermostats[0], vacuums[0])
 
 
+async def _recording(request: Request) -> bytes:
+    """The request's body, let go as soon as it is longer than any recording should be."""
+    body = bytearray()
+    async for part in request.stream():
+        body += part
+        if len(body) > dictation.MOST_BYTES:
+            raise HTTPException(status_code=413, detail="That recording is too long")
+    return bytes(body)
+
+
 @app.post("/music/ask", tags=["music"])
-async def music_ask_for(words: Annotated[str, Query(min_length=1, max_length=500)], speaker: str):
-    """Do what someone said about the music, on the group they are looking at."""
+async def music_ask_for(
+    request: Request, speaker: str, words: Annotated[str | None, Query(min_length=1, max_length=500)] = None
+):
+    """Do what someone said about the music, on the group they are looking at.
+
+    Send either `words`, or a WAV recording of them as the body. A recording's answer
+    also gives the words that were `heard`.
+    """
     if speaker not in {device.name for device in speakers}:
         raise HTTPException(status_code=404, detail="No such speaker")
+    if words is not None:
+        house = await run_in_threadpool(home)
+        return await music_ask.ask(claude_tools, words, speaker, house["speaker"])
+
+    recording = await _recording(request)
+    if not recording:
+        raise HTTPException(status_code=422, detail="Send words or a recording")
+    started = time.monotonic()
+    heard = (await run_in_threadpool(dictation.hear, recording))[:500]
+    if not heard:
+        return {"heard": "", "said": "I didn't catch that. Try again?", "changed": False}
     house = await run_in_threadpool(home)
-    return await music_ask.ask(claude_tools, words, speaker, house["speaker"])
+    # Listening comes out of the same time, so that the page still hears how it went.
+    seconds = music_ask.SECONDS - (time.monotonic() - started)
+    return {"heard": heard, **await music_ask.ask(claude_tools, heard, speaker, house["speaker"], seconds)}
 
 
 if MCP_URL:

@@ -120,7 +120,13 @@ Spotify's app, over AirPlay or from the TV bypasses that queue, so it has none h
 `/mcp`, and of those only the ones for music. Each request sends Anthropic the words and
 what the speakers are playing, and costs about a twentieth of a cent. It needs an
 `anthropic_api_key` in Vault at `secret/services/home`; without one, asking says it
-isn't set up. The phone's own keyboard turns speech into the words.
+isn't set up.
+
+It takes the request typed, as `words`, or spoken, as a WAV recording in the body.
+`dictation.py` has the house's own `dictation` service turn a recording into words, and
+the answer gives them back as `heard`. No recording leaves the house or is kept. That
+service's key is `dictation_key` at `secret/services/home`; without it, or while the
+service is down, only typing works.
 
 ## The vacuum's map
 

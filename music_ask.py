@@ -64,7 +64,9 @@ async def _use(house: MCPServer, name: str, arguments: dict) -> tuple[str, bool]
     return "\n".join(part.text for part in result.content if part.type == "text"), not result.is_error
 
 
-async def ask(house: MCPServer, words: str, speaker: str, speakers: dict[str, dict]) -> dict:
+async def ask(
+    house: MCPServer, words: str, speaker: str, speakers: dict[str, dict], seconds: float | None = None
+) -> dict:
     """Do what the words say. Gives a sentence to show, and whether anything was changed."""
     client = _client()
     tools = [
@@ -85,7 +87,7 @@ async def ask(house: MCPServer, words: str, speaker: str, speakers: dict[str, di
     ]
     changed = False
     try:
-        async with client, asyncio.timeout(SECONDS):
+        async with client, asyncio.timeout(SECONDS if seconds is None else seconds):
             for _ in range(MOST_REPLIES):
                 reply = await client.messages.create(
                     model=MODEL,

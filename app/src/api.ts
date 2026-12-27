@@ -36,7 +36,9 @@ export type Speaker = {
 export type Pick = { uri: string; title: string; by: string; picture: string | null };
 export type Found = { tracks: Pick[]; albums: Pick[]; playlists: Pick[] };
 /** What came of asking in words: a sentence to show. */
-export type Answer = { said: string; changed: boolean };
+export type Answer = { said: string; changed: boolean; /** The words in a recording, empty when there were none. */ heard?: string };
+/** What someone asked for, typed or as a WAV recording. */
+export type Asking = { words: string } | { recording: Uint8Array<ArrayBuffer> };
 export type QueuedSong = { index: number; uri: string; title: string; by: string };
 export type Queue = { total: number; songs: QueuedSong[] };
 export type Thermostat = {
@@ -86,14 +88,18 @@ export type Command = {
 
 export const silent = (state: string) => state === 'unavailable' || state === 'unknown';
 
-async function send(path: string, method: string, token: string | null, timeout: number): Promise<Response> {
+async function send(path: string, method: string, token: string | null, timeout: number, recording?: Uint8Array<ArrayBuffer>): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
     return await httpFetch(`${API}${path}`, {
       method,
       // The page's server takes a command only with this header, which another site can't add.
-      headers: token === null ? { 'X-Home-Request': '1' } : { Authorization: `Bearer ${token}` },
+      headers: {
+        ...(token === null ? { 'X-Home-Request': '1' } : { Authorization: `Bearer ${token}` }),
+        ...(recording && { 'Content-Type': 'audio/wav' }),
+      },
+      body: recording,
       ...(isPage && { redirect: 'manual', cache: 'no-store' }),
       signal: controller.signal,
     });
@@ -104,12 +110,12 @@ async function send(path: string, method: string, token: string | null, timeout:
   }
 }
 
-async function request<T>(path: string, method = 'GET', timeout = TIMEOUT_MS): Promise<T> {
+async function request<T>(path: string, method = 'GET', timeout = TIMEOUT_MS, recording?: Uint8Array<ArrayBuffer>): Promise<T> {
   const token = isPage ? null : await accessToken();
-  let response = await send(path, method, token, timeout);
+  let response = await send(path, method, token, timeout, recording);
   // Once the page's sign-in ends, Authentik answers with a redirect to its own.
   if (response.type === 'opaqueredirect') throw new SignedOutError();
-  if (token !== null && response.status === 401) response = await send(path, method, await accessToken(token), timeout);
+  if (token !== null && response.status === 401) response = await send(path, method, await accessToken(token), timeout, recording);
   if (response.status === 401) throw new SignedOutError();
   if (!response.ok) {
     const { detail } = await response.json().catch(() => ({}));
@@ -136,8 +142,10 @@ export function searchMusic(query: string): Promise<Found> {
   return request(`/music/search?query=${encodeURIComponent(query)}`);
 }
 
-export function askForMusic(words: string, speaker: string): Promise<Answer> {
-  return request(`/music/ask?words=${encodeURIComponent(words)}&speaker=${encodeURIComponent(speaker)}`, 'POST', ASK_TIMEOUT_MS);
+export function askForMusic(asking: Asking, speaker: string): Promise<Answer> {
+  const to = `/music/ask?speaker=${encodeURIComponent(speaker)}`;
+  if ('recording' in asking) return request(to, 'POST', ASK_TIMEOUT_MS, asking.recording);
+  return request(`${to}&words=${encodeURIComponent(asking.words)}`, 'POST', ASK_TIMEOUT_MS);
 }
 
 export function fetchQueue(speaker: string): Promise<Queue> {

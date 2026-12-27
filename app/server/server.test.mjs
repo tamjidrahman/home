@@ -8,8 +8,10 @@ import { createPage } from "./server.mjs";
 
 // A stand-in home API that records what reached it.
 const seen = [];
-const api = createServer((req, res) => {
-  seen.push({ method: req.method, url: req.url, headers: req.headers });
+const api = createServer(async (req, res) => {
+  const parts = [];
+  for await (const part of req) parts.push(part);
+  seen.push({ method: req.method, url: req.url, headers: req.headers, body: Buffer.concat(parts) });
   res.writeHead(req.url === "/refused" ? 401 : 200, { "content-type": "application/json" });
   res.end('{"ok":true}');
 });
@@ -125,4 +127,33 @@ test("serves the app at its own addresses, always fresh, and its hashed files to
 test("serves nothing from outside its folders", async () => {
   assert.equal((await raw("/../server.mjs")).status, 404);
   assert.equal((await raw("/%2e%2e/server.mjs")).status, 404);
+});
+
+test("passes a recording on as it is", async () => {
+  const recording = Buffer.from([0, 255, 13, 10, 128]);
+
+  const reply = await fetch(`${at}/api/music/ask?speaker=office`, {
+    method: "POST",
+    headers: { "x-home-request": "1", "content-type": "audio/wav" },
+    body: recording,
+  });
+
+  assert.equal(reply.status, 200);
+  assert.deepEqual(seen.at(-1).body, recording);
+  assert.equal(seen.at(-1).headers["content-type"], "audio/wav");
+});
+
+// Intent: nobody can fill the page server's memory.
+test("refuses more than a recording, whether or not it says how long it is", async () => {
+  const before = seen.length;
+  const tooMuch = new Uint8Array(1_000_001);
+  const options = { method: "POST", headers: { "x-home-request": "1" } };
+
+  const said = await fetch(`${at}/api/music/ask`, { ...options, body: tooMuch }).catch(() => null);
+  const unsaid = await fetch(`${at}/api/music/ask`, { ...options, body: new Blob([tooMuch]).stream(), duplex: "half" });
+
+  // A refusal before it is all sent may close the connection first.
+  if (said) assert.equal(said.status, 413);
+  assert.equal(unsaid.status, 413);
+  assert.equal(seen.length, before);
 });

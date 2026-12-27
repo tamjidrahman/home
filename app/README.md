@@ -94,6 +94,8 @@ updated, only installed again. A `npm run desktop:build` on a Mac calls itself 1
 - `src/api.ts`: reads and commands to home-api.
 - `src/home.tsx`: polling every 2 s, and holding a tap's result until the house agrees.
 - `src/MusicSearch.tsx`: finding something on Spotify, to play or queue on one group of speakers.
+- `src/MusicAsk.tsx`: asking for music, typed or out loud. `src/recorder.ts` records on an
+  iPhone and `src/recorder.web.ts` on the page and the desktop; an Android phone can only type.
 - `src/UpNext.tsx`: that group's queue.
 - `src/FloorPlan.tsx`: the vacuum's map, which is also how rooms are picked.
 - `src/desktop.web.ts`: what the page asks of the Rust shell; `desktop.ts` is its

@@ -76,18 +76,48 @@ function whoami(assertion) {
 // Claude may take several steps over one request.
 const waitFor = (path) => (path === "/api/music/ask" ? 45_000 : 20_000);
 
+// Only a spoken request has a body: 20 seconds of sound, and some to spare.
+const MOST_BYTES = 1_000_000;
+
+/** What was sent with a request, or null when it is more than any recording should be. */
+async function read(req) {
+  const parts = [];
+  let size = 0;
+  for await (const part of req) {
+    size += part.length;
+    if (size <= MOST_BYTES) parts.push(part);
+  }
+  return size > MOST_BYTES ? null : Buffer.concat(parts);
+}
+
 async function forward(req, res, api) {
   // Another site can post a form here with the sign-in cookie, but cannot add a header.
   if (req.method !== "GET" && !req.headers["x-home-request"]) {
     return sendJson(res, 403, { detail: "Not sent by the home page" });
   }
+  if (Number(req.headers["content-length"]) > MOST_BYTES) {
+    // Not read, so the connection can't be used again.
+    res.setHeader("connection", "close");
+    return sendJson(res, 413, { detail: "That recording is too long" });
+  }
+  let body;
+  try {
+    body = await read(req);
+  } catch {
+    return res.destroy();
+  }
+  if (!body) return sendJson(res, 413, { detail: "That recording is too long" });
   const assertion = req.headers["x-authentik-jwt"];
   let reply;
   try {
     // Joined onto the API's address as text: resolving it as a URL would let a path pick the host.
     reply = await fetch(`${api}/${req.url.slice("/api/".length)}`, {
       method: req.method,
-      headers: assertion ? { "X-authentik-jwt": assertion } : {},
+      headers: {
+        ...(assertion && { "X-authentik-jwt": assertion }),
+        ...(body.length && { "content-type": req.headers["content-type"] ?? "application/octet-stream" }),
+      },
+      body: body.length ? body : undefined,
       redirect: "manual",
       signal: AbortSignal.timeout(waitFor(req.url.split("?")[0])),
     });
