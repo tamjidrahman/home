@@ -1,7 +1,7 @@
 import { useAuthRequest } from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Image, View } from 'react-native';
+import { Image, Linking, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authRequest, discovery } from '../src/auth';
 import { useHome } from '../src/home';
@@ -11,9 +11,11 @@ import { Button, Txt } from '../src/ui';
 // Closes the sign-in window in the browser preview. Does nothing on a phone.
 WebBrowser.maybeCompleteAuthSession();
 
-export default function SignIn() {
+// A browser only allows the sign-in's cryptography on https or localhost.
+const BLOCKED = Platform.OS === 'web' && typeof window !== 'undefined' && !window.isSecureContext;
+
+function SignInButton() {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const { signIn, ended } = useHome();
   const [request, , prompt] = useAuthRequest(authRequest, discovery);
   const [busy, setBusy] = useState(false);
@@ -33,6 +35,30 @@ export default function SignIn() {
   };
 
   return (
+    <>
+      {error && (
+        <Txt variant="detail" color={theme.destructive} accessibilityRole="alert" style={{ marginBottom: 16 }}>
+          {error}
+        </Txt>
+      )}
+      <Button primary label="Sign in" busy={busy} disabled={!request} onPress={submit} />
+    </>
+  );
+}
+
+function OpenInExpoGo() {
+  return (
+    <>
+      <Txt variant="detail" style={{ marginBottom: 16 }}>This is the browser preview, which can't sign in. Use the app in Expo Go.</Txt>
+      <Button primary label="Open in Expo Go" onPress={() => Linking.openURL(`exp://${window.location.host}`)} />
+    </>
+  );
+}
+
+export default function SignIn() {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
     <View
       style={{
         flex: 1,
@@ -48,12 +74,7 @@ export default function SignIn() {
         Lights, music, heating and doors. Works on your home network.
       </Txt>
       <View style={{ flex: 1 }} />
-      {error && (
-        <Txt variant="detail" color={theme.destructive} accessibilityRole="alert" style={{ marginBottom: 16 }}>
-          {error}
-        </Txt>
-      )}
-      <Button primary label="Sign in" busy={busy} disabled={!request} onPress={submit} />
+      {BLOCKED ? <OpenInExpoGo /> : <SignInButton />}
     </View>
   );
 }
