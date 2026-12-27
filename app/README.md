@@ -33,7 +33,7 @@ Decided:
 - The black and white are soft, since pure ones beside the yellow were too harsh. The app
   icons keep the stronger ones.
 - The logo is always black and yellow on white, so white never touches the yellow.
-- Auto is each room's own automation. Adaptive Lighting is one setting for the whole house, in Settings.
+- Auto is each room's own automation. Adaptive Lighting is one setting for the whole house, under the lights.
 - The app shows the back door lock but can't lock or unlock it.
 - No server on the cluster for now; TestFlight replaces the dev server.
 

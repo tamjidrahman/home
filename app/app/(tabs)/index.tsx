@@ -79,6 +79,37 @@ function AutoToggle({ names, status }: { names: string[]; status: string }) {
   );
 }
 
+/** For the whole house, and not the same thing as a room's Auto button. */
+function AdaptiveLighting({ status }: { status: string }) {
+  const { run } = useHome();
+  return (
+    <View style={styles.adaptive}>
+      <View style={{ flex: 1 }}>
+        <Txt>Adaptive Lighting</Txt>
+        <Txt variant="detail">For the whole house. Separate from the Auto button beside each light.</Txt>
+      </View>
+      {silent(status) ? (
+        <Txt variant="detail">Not answering</Txt>
+      ) : (
+        <View style={{ width: AUTO_WIDTH }}>
+          <Toggle
+            label="Adaptive Lighting"
+            value={status === 'on'}
+            onChange={(next) =>
+              // There is only one, so the command names nothing.
+              run('Adaptive Lighting', [{ kind: 'adaptive_lighting', command: next ? 'on' : 'off', names: [] }], {
+                kind: 'adaptive_lighting',
+                names: ['house'],
+                set: { status: next ? 'on' : 'off' },
+              })
+            }
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
 /** Null for a light that has no temperature to set. */
 function warmthRange({ min_color_temp_kelvin: min, max_color_temp_kelvin: max }: Light): { min: number; max: number } | null {
   return min != null && max != null && min < max ? { min, max } : null;
@@ -93,7 +124,7 @@ function Warmth({ lights }: { lights: [string, Light][] }) {
     <Disclosure title="Color temperature">
       <Txt variant="detail" style={styles.warmthHint}>
         {lit.length ? 'Lower is warmer, higher is cooler. Only lights that are on are listed.' : 'Turn a light on to set its color temperature.'}
-        {adapting && ' Adaptive Lighting is on; you can change that in Settings.'}
+        {adapting && ' Adaptive Lighting is on; you can change that above.'}
       </Txt>
       <Columns items={lit}>
         {(shown) => (
@@ -126,6 +157,7 @@ export default function Lights() {
   const entries = Object.entries(lights);
   const automations = useMemo(() => byAutomation(home?.light ?? {}), [home?.light]);
   const lit = entries.filter(([, light]) => light.status === 'on').map(([name]) => name);
+  const adaptive = home?.adaptive_lighting?.house?.status;
   const warmable = entries.filter(([, light]) => warmthRange(light));
 
   const allOff = () =>
@@ -156,6 +188,7 @@ export default function Lights() {
       <View style={{ marginTop: 16 }}>
         <Button label="Turn all off" disabled={!lit.length} onPress={allOff} />
       </View>
+      {adaptive !== undefined && <AdaptiveLighting status={adaptive} />}
       {warmable.length > 0 && <Warmth lights={warmable} />}
     </Screen>
   );
@@ -164,6 +197,7 @@ export default function Lights() {
 const styles = StyleSheet.create({
   automation: { flexDirection: 'row', gap: 8 },
   auto: { width: AUTO_WIDTH, justifyContent: 'center' },
+  adaptive: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 24 },
   warmthHint: { marginBottom: 12 },
   unread: { textAlign: 'center' },
 });
