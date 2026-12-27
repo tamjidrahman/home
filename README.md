@@ -17,13 +17,12 @@ server. The Authentik application it needs is described in `home/README.md`.
   enrollment is pending. Once it is approved, the owner runs the command under
   TestFlight below, which asks for their Apple ID and a two-factor code.
 
-- The desktop app is built and tested on Linux against a stand-in house. It has not
-  run on a Mac yet.
+- The desktop app runs on the owner's Mac, signed in and reading the real house. On
+  Linux it is tested against a stand-in house.
+- Color temperature and Adaptive Lighting are tested against a stand-in house only.
 
 Still open:
 
-- Add `http://127.0.0.1:47615/sign-in` as a strict redirect URI on the `home-mobile`
-  provider in Authentik. The desktop app can't sign in without it.
 - Move home.basha.cloud onto this code. Still missing here: the page's own
   sign-in and proxy, its separate words for each kind of outage, and the menu links.
 - Check that the `home-mobile` application in Authentik is bound to the same
