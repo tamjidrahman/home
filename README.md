@@ -49,6 +49,11 @@ Push `main` to Forgejo (`ssh://forgejo@git.basha.cloud:22/tamjid/home.git`). It 
 the API and the page, and copies `main` to GitHub with the `GH_DEPLOY_KEY` secret. Don't
 push to GitHub. The Mac app is released by hand; see `app/README.md`.
 
+A deploy starts the new version beside the old one and stops the old one once the new one
+is healthy, so both names stay up. A version that never gets healthy leaves the old one
+running. That needs atlas's Caddy template to accept two copies of a service
+(`basha_infra`, `template/hosts/atlas.nix`).
+
 ## The page
 
 The page is the app in `app/`, which is also the iPhone and desktop app.
