@@ -8,8 +8,11 @@ API checks it and talks to Home Assistant with its own token, so no browser
 holds one. Sign out ends the Authentik session itself, so it signs out of the
 other apps behind it too.
 
-The API refuses every request without a valid signed assertion, apart from
-`/health`, so it stays shut even when the proxy in front of it asks for no
+The phone app (`home-mobile`) has no page server, so it signs in to Authentik
+itself and sends its access token as `Authorization: Bearer`. The API checks
+that against Authentik's published keys.
+
+The API refuses every request without one of the two, apart from `/health`, so it stays shut even when the proxy in front of it asks for no
 sign-in.
 
 The deploy needs:
@@ -23,7 +26,18 @@ The deploy needs:
 - In Vault at `secret/services/home`: `service_token`, and the provider's
   `authentik_client_id` and `authentik_client_secret`.
 
-Without the last two the API accepts no sign-in.
+Without the last two the API accepts no sign-in from the page.
+
+The phone app needs its own Authentik application, slug `home-mobile`, with an
+OAuth2/OpenID provider:
+
+- Client type public, client ID `home-mobile`, and a signing key selected: with
+  none, Authentik signs in a way the API refuses.
+- Redirect URIs, both strict: `basha://sign-in` for an installed build and
+  `exp://192.168.50.254:8081/--/sign-in` for Expo Go.
+- The `offline_access` scope added, so the phone stays signed in.
+- The same people or group bound to it as to the page's application. With no
+  binding, every Authentik account can control the home.
 
 Home Assistant's address is set in `home.nomad`. Keep it `https://`: an
 `http://` request is redirected and its connection closed, so the API looks the

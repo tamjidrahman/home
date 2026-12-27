@@ -13,7 +13,7 @@ toml = "^0.10.2"
 fastapi = "^0.115.12"
 uvicorn = "^0.34.3"
 makefun = "^1.16.0"
-pyjwt = "^2.10"
+pyjwt = { version = "^2.10", extras = ["crypto"] }
 
 [tool.poetry.scripts]
 home = "home:app"

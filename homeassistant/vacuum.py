@@ -24,6 +24,9 @@ def get_room_data(entity_id: str):
 
 
 class Vacuum(Commandable):
+    # Home Assistant's bits for what a vacuum can do.
+    PAUSE = 4
+    RETURN_HOME = 16
 
     def __init__(self, entity_id: str):
         self._entity_id = entity_id
@@ -55,6 +58,14 @@ class Vacuum(Commandable):
     def stop(self):
         """Stop the vacuum."""
         client.command_service("vacuum", "stop", {"entity_id": self.entity_id})
+
+    def pause(self):
+        """Pause the vacuum where it is."""
+        client.command_service("vacuum", "pause", {"entity_id": self.entity_id})
+
+    def return_home(self):
+        """Send the vacuum back to its dock."""
+        client.command_service("vacuum", "return_to_base", {"entity_id": self.entity_id})
 
     def clean_room(self, rooms: list[str]):
         """Clean the specified rooms."""

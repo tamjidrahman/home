@@ -3,14 +3,17 @@
 Readings are the ones taken from the house on 2026-12-13.
 """
 
+import io
 import json
 import os
 import time
 from pathlib import Path
+from urllib.error import URLError
 
 import jwt
 import pytest
 import toml
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.routing import APIRoute
 from httmock import HTTMock, all_requests, response
 from requests.exceptions import ConnectionError
@@ -366,3 +369,113 @@ def test_a_heat_and_cool_thermostat_reports_its_range(ha):
 
     assert (thermostat["target_temperature_low"], thermostat["target_temperature_high"]) == (68, 75)
     assert thermostat["action"] == "idle"
+
+
+ISSUER = "https://sso.test/application/o/home-mobile/"
+PHONE_CLIENT = "home-mobile"
+PHONE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+OTHER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+class Authentik:
+    """Authentik's published keys, stood in at the HTTP boundary."""
+
+    def __init__(self):
+        self.down = False
+        self.reads = 0
+
+    def open(self, request, **_):
+        self.reads += 1
+        assert request.full_url == f"{ISSUER}jwks/"
+        if self.down:
+            raise URLError("refused")
+        key = jwt.algorithms.RSAAlgorithm.to_jwk(PHONE_KEY.public_key(), as_dict=True)
+        return io.BytesIO(json.dumps({"keys": [{**key, "kid": "house", "use": "sig", "alg": "RS256"}]}).encode())
+
+
+@pytest.fixture
+def authentik(monkeypatch):
+    monkeypatch.setenv("PHONE_OIDC_ISSUER", ISSUER)
+    monkeypatch.setenv("PHONE_OIDC_CLIENT_ID", PHONE_CLIENT)
+    stand_in = Authentik()
+    monkeypatch.setattr("urllib.request.OpenerDirector.open", stand_in.open)
+    api._phone_keys.cache_clear()
+    return stand_in
+
+
+def phone(key=PHONE_KEY, algorithm="RS256", audience=PHONE_CLIENT, issuer=ISSUER, expires_in=3600, kid="house"):
+    claims = {"aud": audience, "iss": issuer, "exp": int(time.time()) + expires_in}
+    return {"Authorization": f"Bearer {jwt.encode(claims, key, algorithm=algorithm, headers={'kid': kid})}"}
+
+
+# Intent: someone signed in on the phone controls the home, with no Home Assistant token.
+def test_a_phone_sign_in_uses_the_server_token(ha, authentik):
+    for _ in range(3):
+        assert http.get("/home", headers=phone()).status_code == 200
+
+    assert {token for _, _, token, _ in ha.calls} == {SERVER_TOKEN}
+    assert authentik.reads == 1
+
+
+# Intent: only a token Authentik issued to the phone app, and that still holds, is a sign-in.
+@pytest.mark.parametrize(
+    "headers",
+    [
+        phone(key=OTHER_KEY),
+        phone(key=OTHER_KEY, kid="unlisted"),
+        phone(audience="another-application"),
+        phone(issuer="https://sso.test/application/o/another/"),
+        phone(expires_in=-60),
+        phone(key=CLIENT_SECRET, algorithm="HS256"),
+        phone(key=None, algorithm="none"),
+        {"Authorization": "Bearer not-a-token"},
+        {"Authorization": "Bearer"},
+        {"Authorization": phone()["Authorization"].replace("Bearer", "Basic")},
+    ],
+    ids=["forged", "unlisted key", "another app", "another issuer", "expired", "shared secret", "unsigned", "garbage", "empty", "not bearer"],
+)
+def test_any_other_bearer_is_refused(ha, authentik, headers):
+    assert http.post("/light/on?light=office", headers=headers).status_code == 401
+    assert ha.calls == []
+
+
+# Intent: the phone keeps its sign-in when the house cannot check it, and nothing gets in meanwhile.
+def test_an_unreachable_authentik_is_not_a_refusal(ha, authentik):
+    authentik.down = True
+
+    reply = http.get("/home", headers=phone())
+
+    assert (reply.status_code, reply.json()) == (503, {"detail": "Authentik is not answering"})
+    assert ha.calls == []
+
+
+# Intent: the page signs in without the phone's keys.
+def test_the_page_does_not_wait_on_the_phones_keys(ha, authentik):
+    authentik.down = True
+
+    assert http.get("/home", headers=sign_in()).status_code == 200
+    assert authentik.reads == 0
+
+
+@pytest.mark.parametrize("name", ["PHONE_OIDC_ISSUER", "PHONE_OIDC_CLIENT_ID"])
+def test_no_phone_is_accepted_until_it_is_configured(ha, authentik, monkeypatch, name):
+    monkeypatch.delenv(name)
+
+    assert http.get("/home", headers=phone()).status_code == 401
+    assert ha.calls == []
+
+
+# Intent: the phone offers only what the vacuum can do.
+@pytest.mark.parametrize("features, can_pause, can_return", [(4 | 16, True, True), (8, False, False), (None, False, False)])
+def test_the_vacuum_says_what_it_can_do(ha, features, can_pause, can_return):
+    ha.changed = {"vacuum.x40_ultra": {"state": "docked", "attributes": {"supported_features": features}}}
+
+    vacuum = http.get("/home", headers=sign_in()).json()["vacuum"]["vacuum.x40_ultra"]
+
+    assert (vacuum["can_pause"], vacuum["can_return"]) == (can_pause, can_return)
+
+
+@pytest.mark.parametrize("command, service", [("pause", "pause"), ("return_home", "return_to_base")])
+def test_the_vacuum_pauses_and_goes_home(ha, command, service):
+    assert http.post(f"/vacuum/{command}", headers=sign_in()).status_code == 200
+    assert [path for method, path, _, _ in ha.calls if method == "POST"] == [f"/api/services/vacuum/{service}"]

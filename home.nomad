@@ -16,7 +16,8 @@
 # `secret/services/home` via workload identity — see the `identity` +
 # `vault` + `template` blocks on the api task below.
 # CI no longer passes them as `-var`.
-# Home Assistant's address is not a secret and is set in that template.
+# Home Assistant's address and the phone app's Authentik client are not secrets
+# and are set in that template.
 #
 # config.toml is baked into the home-api image by Dockerfile (COPY), so
 # no host file or template needed at runtime.
@@ -79,6 +80,8 @@ job "home" {
         data = <<EOF
 {{ with secret "secret/data/services/home" }}
 HOMEASSISTANT_URL=https://homeassistant.basha.cloud
+PHONE_OIDC_ISSUER=https://sso.tamjid.io/application/o/home-mobile/
+PHONE_OIDC_CLIENT_ID=home-mobile
 SERVICE_HOMEASSISTANT_TOKEN={{ .Data.data.service_token }}
 {{ with .Data.data.authentik_client_id }}AUTHENTIK_CLIENT_ID={{ . }}{{ end }}
 {{ with .Data.data.authentik_client_secret }}AUTHENTIK_CLIENT_SECRET={{ . }}{{ end }}

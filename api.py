@@ -1,12 +1,14 @@
 import os
 import inspect
 from enum import Enum
+from functools import cache
 from pathlib import Path
 from typing import get_args, get_origin
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse
 import jwt
 import toml
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from homeassistant import client
@@ -45,6 +47,48 @@ def signed_in(assertion: str) -> bool:
     return True
 
 
+class SignInCheckError(Exception):
+    """Authentik's keys could not be read, so a sign-in cannot be judged."""
+
+
+@cache
+def _phone_keys(issuer: str) -> jwt.PyJWKClient:
+    return jwt.PyJWKClient(f"{issuer}jwks/", timeout=5)
+
+
+def phone_signed_in(authorization: str) -> bool:
+    """Whether Authentik issued this bearer token to the phone app.
+
+    The phone has no gateway to add an assertion, so it signs in to an Authentik
+    application of its own. That one is a public client with no secret, so its
+    tokens are checked against Authentik's published keys.
+    """
+    issuer = os.getenv("PHONE_OIDC_ISSUER")
+    client_id = os.getenv("PHONE_OIDC_CLIENT_ID")
+    scheme, _, token = authorization.partition(" ")
+    if not (issuer and client_id and token and scheme.lower() == "bearer"):
+        return False
+    try:
+        # Read before the keys are asked for, so that a token of another kind
+        # costs no request to Authentik.
+        if jwt.get_unverified_header(token).get("alg") != "RS256":
+            return False
+        jwt.decode(
+            token,
+            _phone_keys(issuer).get_signing_key_from_jwt(token),
+            algorithms=["RS256"],
+            audience=client_id,
+            issuer=issuer,
+            options={"require": ["exp", "aud", "iss"]},
+        )
+    except jwt.PyJWKClientConnectionError as error:
+        raise SignInCheckError("Authentik is not answering") from error
+    except jwt.PyJWTError as error:
+        print(f"warning: refused a phone sign-in ({error})")
+        return False
+    return True
+
+
 class SignInMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         # Nomad's health check has no sign-in to send. The router's own path is
@@ -53,7 +97,14 @@ class SignInMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         if not signed_in(request.headers.get("X-authentik-jwt", "")):
-            return JSONResponse(status_code=401, content={"detail": "Sign in first"})
+            try:
+                # Reads Authentik's keys now and then, which would hold up every request.
+                allowed = await run_in_threadpool(phone_signed_in, request.headers.get("Authorization", ""))
+            except SignInCheckError as error:
+                # Not a 401: the phone would drop a sign-in that may be good.
+                return JSONResponse(status_code=503, content={"detail": str(error)})
+            if not allowed:
+                return JSONResponse(status_code=401, content={"detail": "Sign in first"})
 
         return await call_next(request)
 
@@ -211,7 +262,11 @@ def home():
         reading = raw(device.entity_id)
         # A group is named by its leader, which Home Assistant lists first.
         members = reading["attributes"].get("group_members") or [device.entity_id]
-        return {**device._reading(reading), "group": members[0].removeprefix("media_player.")}
+        return {
+            **device._reading(reading),
+            "group": members[0].removeprefix("media_player."),
+            "artwork": reading["attributes"].get("entity_picture"),
+        }
 
     def thermostat(device):
         reading = raw(device.entity_id)
@@ -225,7 +280,13 @@ def home():
     def vacuum(device):
         reading = raw(device.entity_id)
         rooms = (reading["attributes"].get("rooms") or {}).get("Map 1", [])
-        return {**device._reading(reading), "rooms": [room["name"] for room in rooms]}
+        features = reading["attributes"].get("supported_features") or 0
+        return {
+            **device._reading(reading),
+            "rooms": [room["name"] for room in rooms],
+            "can_pause": bool(features & Vacuum.PAUSE),
+            "can_return": bool(features & Vacuum.RETURN_HOME),
+        }
 
     def door(device):
         lock = raw(device.lock_id) if device.lock_id else None
