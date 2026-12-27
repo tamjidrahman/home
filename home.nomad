@@ -96,6 +96,9 @@ job "home" {
 HOMEASSISTANT_URL=https://homeassistant.basha.cloud
 PHONE_OIDC_ISSUER=https://sso.tamjid.io/application/o/home-mobile/
 PHONE_OIDC_CLIENT_ID=home-mobile
+MCP_URL=https://api.tamjid.io/mcp
+MCP_OIDC_ISSUER=https://sso.tamjid.io/application/o/home-mcp/
+MCP_OIDC_CLIENT_ID=home-mcp
 SERVICE_HOMEASSISTANT_TOKEN={{ .Data.data.service_token }}
 {{ with .Data.data.authentik_client_id }}AUTHENTIK_CLIENT_ID={{ . }}{{ end }}
 {{ with .Data.data.authentik_client_secret }}AUTHENTIK_CLIENT_SECRET={{ . }}{{ end }}
@@ -116,7 +119,10 @@ EOF
         tags = ["http", "home", "vhost"]
         meta {
           hostname = "api.basha.cloud"
-          scheme   = "http"
+          # On the internet, through the relay. The API answers only /mcp there, as
+          # long as MCP_URL above names the same host.
+          public_hostname = "api.tamjid.io"
+          scheme          = "http"
         }
         # /health is the only path the API serves without a sign-in.
         check {

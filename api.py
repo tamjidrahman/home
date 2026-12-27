@@ -1,17 +1,20 @@
 import os
 import inspect
 from enum import Enum
+from contextlib import asynccontextmanager
 from functools import cache
 from pathlib import Path
 from typing import get_args, get_origin
+from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 import jwt
 import toml
+from mcp.server.transport_security import TransportSecuritySettings
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from homeassistant import client
+from homeassistant import client, mcp_server
 from homeassistant.adaptive_lighting import AdaptiveLighting
 from homeassistant.commandable import CommandableGroup
 from homeassistant.door import Door
@@ -54,7 +57,7 @@ class SignInCheckError(Exception):
 
 
 @cache
-def _phone_keys(issuer: str) -> jwt.PyJWKClient:
+def _signing_keys(issuer: str) -> jwt.PyJWKClient:
     return jwt.PyJWKClient(f"{issuer}jwks/", timeout=5)
 
 
@@ -65,8 +68,15 @@ def phone_signed_in(authorization: str) -> bool:
     application of its own. That one is a public client with no secret, so its
     tokens are checked against Authentik's published keys.
     """
-    issuer = os.getenv("PHONE_OIDC_ISSUER")
-    client_id = os.getenv("PHONE_OIDC_CLIENT_ID")
+    return _bearer_holds(authorization, os.getenv("PHONE_OIDC_ISSUER"), os.getenv("PHONE_OIDC_CLIENT_ID"))
+
+
+def claude_signed_in(authorization: str) -> bool:
+    """Whether Authentik issued this bearer token to Claude, which opens MCP_PATH alone."""
+    return _bearer_holds(authorization, MCP_ISSUER, os.getenv("MCP_OIDC_CLIENT_ID"))
+
+
+def _bearer_holds(authorization: str, issuer: str | None, client_id: str | None) -> bool:
     scheme, _, token = authorization.partition(" ")
     if not (issuer and client_id and token and scheme.lower() == "bearer"):
         return False
@@ -77,7 +87,7 @@ def phone_signed_in(authorization: str) -> bool:
             return False
         jwt.decode(
             token,
-            _phone_keys(issuer).get_signing_key_from_jwt(token),
+            _signing_keys(issuer).get_signing_key_from_jwt(token),
             algorithms=["RS256"],
             audience=client_id,
             issuer=issuer,
@@ -86,13 +96,34 @@ def phone_signed_in(authorization: str) -> bool:
     except jwt.PyJWKClientConnectionError as error:
         raise SignInCheckError("Authentik is not answering") from error
     except jwt.PyJWTError as error:
-        print(f"warning: refused a phone sign-in ({error})")
+        print(f"warning: refused a bearer token for {client_id} ({error})")
         return False
     return True
 
 
+# Claude's way in, and the only part of this API on the internet: the relay serves
+# MCP_URL's host to anyone. Unset, there is no such way in.
+MCP_URL = os.getenv("MCP_URL")
+MCP_ISSUER = os.getenv("MCP_OIDC_ISSUER")
+MCP_HOST = urlsplit(MCP_URL).hostname if MCP_URL else None
+MCP_PATH = "/mcp"
+# Tells Claude where to sign in, so it is read before any sign-in (RFC 9728).
+MCP_METADATA_PATH = f"/.well-known/oauth-protected-resource{MCP_PATH}"
+
+
 class SignInMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
+        path = request.scope["path"]
+        host = request.headers.get("host", "").rsplit(":", 1)[0].rstrip(".").lower()
+        # Claude's paths answer on the public name and nothing else does. The name
+        # only ever takes away: a caller who makes one up still needs a sign-in.
+        if (host == MCP_HOST) != (path in (MCP_PATH, MCP_METADATA_PATH)):
+            return JSONResponse(status_code=404, content={"detail": "Not Found"})
+        if path == MCP_METADATA_PATH:
+            return await call_next(request)
+        if path == MCP_PATH:
+            return await self.for_claude(request, call_next)
+
         # Nomad's health check has no sign-in to send. The router's own path is
         # compared: request.url is built from the caller's Host header.
         if request.scope["path"] == "/health":
@@ -110,8 +141,31 @@ class SignInMiddleware(BaseHTTPMiddleware):
 
         return await call_next(request)
 
+    async def for_claude(self, request: Request, call_next):
+        try:
+            allowed = await run_in_threadpool(claude_signed_in, request.headers.get("Authorization", ""))
+        except SignInCheckError as error:
+            return JSONResponse(status_code=503, content={"detail": str(error)})
+        if allowed:
+            return await call_next(request)
+        where = f"https://{MCP_HOST}{MCP_METADATA_PATH}"
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Sign in first"},
+            headers={"WWW-Authenticate": f'Bearer resource_metadata="{where}"'},
+        )
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if not MCP_URL:
+        yield
+        return
+    async with claude_tools.session_manager.run():
+        yield
+
+
+app = FastAPI(lifespan=lifespan)
 app.add_middleware(SignInMiddleware)
 
 
@@ -361,3 +415,26 @@ register_routes("vacuum", vacuums, app, param_overrides=vacuum_overrides)
 """ Doors """
 doors = [Door(d["entity_id"], lock_id=d.get("lock_id")) for d in config["doors"]]
 register_routes("door", doors, app)
+
+""" Claude """
+if MCP_URL:
+    claude_tools = mcp_server.build(home, lights, adaptive_lightings[0], speakers, thermostats[0], vacuums[0])
+    # Each request stands alone, so a deploy cuts off no session.
+    app.router.routes.extend(
+        claude_tools.streamable_http_app(
+            streamable_http_path=MCP_PATH,
+            stateless_http=True,
+            json_response=True,
+            transport_security=TransportSecuritySettings(allowed_hosts=[MCP_HOST]),
+        ).routes
+    )
+
+    @app.get(MCP_METADATA_PATH, include_in_schema=False)
+    def mcp_metadata():
+        return {
+            "resource": MCP_URL,
+            "authorization_servers": [MCP_ISSUER],
+            # The last keeps Claude signed in.
+            "scopes_supported": ["openid", "offline_access"],
+            "bearer_methods_supported": ["header"],
+        }

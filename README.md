@@ -12,7 +12,8 @@ The phone app (`home-mobile`) has no page server, so it signs in to Authentik
 itself and sends its access token as `Authorization: Bearer`. The API checks
 that against Authentik's published keys.
 
-The API refuses every request without one of the two, apart from `/health`, so it stays shut even when the proxy in front of it asks for no
+The API refuses every request without one of the two, apart from `/health` and
+Claude's way in below, so it stays shut even when the proxy in front of it asks for no
 sign-in.
 
 The deploy needs:
@@ -38,6 +39,39 @@ OAuth2/OpenID provider:
 - The `offline_access` scope added, so the phone stays signed in.
 - The same people or group bound to it as to the page's application. With no
   binding, every Authentik account can control the home.
+
+## Claude
+
+`https://api.tamjid.io/mcp` gives Claude the house as tools
+(`homeassistant/mcp_server.py`): one that reads it, and six that change lights,
+music, the thermostat and the vacuum. Claude can read the doors and has no tool
+that moves a lock.
+
+`api.tamjid.io` is on the internet. The API answers only `/mcp` there, and the
+page that says where to sign in; every other path is a 404 on that name, and
+`/mcp` is a 404 on `api.basha.cloud`. Claude's sign-in opens nothing but `/mcp`.
+
+Claude needs its own Authentik application, slug `home-mcp`, with an
+OAuth2/OpenID provider:
+
+- Client type public, client ID `home-mcp`, and a signing key selected.
+- Redirect URIs, both strict: `https://claude.ai/api/mcp/auth_callback` for
+  claude.ai and the Claude apps, and `http://localhost:33418/callback` for
+  Claude Code.
+- The `offline_access` scope added, so Claude stays signed in.
+- A binding for the one person it is for. With no binding, every Authentik
+  account can control the home from the internet.
+
+To shut Claude out, remove `public_hostname` from `home.nomad`, which takes the
+name off the internet. Leave `MCP_URL`: it is also what keeps the rest of the API
+from answering on that name. Disabling the Authentik application stops new
+sign-ins, and a token already issued holds until it expires.
+
+In Claude Code:
+
+```
+claude mcp add --scope user --transport http --client-id home-mcp --callback-port 33418 home https://api.tamjid.io/mcp
+```
 
 Home Assistant's address is set in `home.nomad`. Keep it `https://`: an
 `http://` request is redirected and its connection closed, so the API looks the

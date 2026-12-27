@@ -25,6 +25,8 @@ CLIENT_SECRET = "home-client-secret-" + "x" * 48
 
 os.environ["HOME_CONFIG_PATH"] = str(Path(__file__).parent.parent / "config.toml")
 os.environ["HOMEASSISTANT_URL"] = "http://ha.test"
+os.environ["MCP_URL"] = "https://public.test/mcp"
+os.environ["MCP_OIDC_ISSUER"] = "https://sso.test/application/o/home-mcp/"
 
 # Every entity Home Assistant lists for the house, as the device list names them.
 CONFIG = toml.load(os.environ["HOME_CONFIG_PATH"])
@@ -169,7 +171,8 @@ def test_anything_else_is_refused_before_home_assistant(ha, headers):
 # sign-in block while Authentik is unhealthy, so the API cannot rely on it.
 @pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer a-token"}], ids=["nothing", "bearer"])
 def test_every_route_needs_a_sign_in(ha, headers):
-    routes = [r for r in api.app.routes if r.path != "/health"]
+    # test_mcp.py tests the way in that Claude has.
+    routes = [r for r in api.app.routes if r.path not in ("/health", api.MCP_PATH, api.MCP_METADATA_PATH)]
     assert any(isinstance(r, APIRoute) for r in routes)
 
     open_routes = [
@@ -465,7 +468,7 @@ class Authentik:
 
     def open(self, request, **_):
         self.reads += 1
-        assert request.full_url == f"{ISSUER}jwks/"
+        assert request.full_url in (f"{ISSUER}jwks/", f"{os.environ['MCP_OIDC_ISSUER']}jwks/")
         if self.down:
             raise URLError("refused")
         key = jwt.algorithms.RSAAlgorithm.to_jwk(PHONE_KEY.public_key(), as_dict=True)
@@ -478,7 +481,7 @@ def authentik(monkeypatch):
     monkeypatch.setenv("PHONE_OIDC_CLIENT_ID", PHONE_CLIENT)
     stand_in = Authentik()
     monkeypatch.setattr("urllib.request.OpenerDirector.open", stand_in.open)
-    api._phone_keys.cache_clear()
+    api._signing_keys.cache_clear()
     return stand_in
 
 
