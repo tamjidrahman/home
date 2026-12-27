@@ -26,6 +26,9 @@ jobs:
         run: |
           set -eu
           test -n "$KEY" || { echo "The GH_DEPLOY_KEY secret is missing"; exit 1; }
+          # Jobs get few tools on their path, and ssh isn't one. NixOS keeps its own here.
+          PATH="$PATH:/run/current-system/sw/bin"
+          command -v ssh
           dir=$(mktemp -d)
           trap 'rm -rf "$dir"' EXIT
           (umask 077; printf '%s\n' "$KEY" > "$dir/key")
