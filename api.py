@@ -4,7 +4,7 @@ from enum import Enum
 from functools import cache
 from pathlib import Path
 from typing import get_args, get_origin
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 import jwt
 import toml
@@ -14,6 +14,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from homeassistant import client
 from homeassistant.commandable import CommandableGroup
 from homeassistant.door import Door
+from homeassistant.floorplan import floor_plan
 from homeassistant.light import Light, LightGroup
 from homeassistant.speaker import Speaker, SpeakerGroup
 from homeassistant.thermostat import Thermostat
@@ -279,6 +280,7 @@ def home():
 
     def vacuum(device):
         reading = raw(device.entity_id)
+        drawn = raw(device.map_id)["state"] if device.map_id else "unavailable"
         rooms = (reading["attributes"].get("rooms") or {}).get("Map 1", [])
         features = reading["attributes"].get("supported_features") or 0
         return {
@@ -286,6 +288,8 @@ def home():
             "rooms": [room["name"] for room in rooms],
             "can_pause": bool(features & Vacuum.PAUSE),
             "can_return": bool(features & Vacuum.RETURN_HOME),
+            # When the map was last drawn, so a new one is fetched only then.
+            "map_drawn": None if drawn in ("unavailable", "unknown") else drawn,
         }
 
     def door(device):
@@ -314,7 +318,25 @@ thermostats = [Thermostat(config["thermostat"]["entity_id"])]
 register_routes("thermostat", thermostats, app)
 
 """ Vacuum """
-vacuums = [Vacuum(config["vacuum"]["entity_id"])]
+vacuums = [Vacuum(config["vacuum"]["entity_id"], map_id=config["vacuum"].get("map_id"))]
+
+
+@app.get("/vacuum/{name}/map", tags=["vacuum"])
+def vacuum_map(name: str, response: Response):
+    """The rooms as outlines, with the dock and the vacuum, for the phone to draw."""
+    device = next((device for device in vacuums if device.name == name), None)
+    if device is None or device.map_id is None:
+        raise HTTPException(status_code=404, detail="No map for this vacuum")
+    # It shows the inside of the house, so nothing on the way may keep a copy.
+    response.headers["Cache-Control"] = "no-store"
+    scan = client.get_vacuum_scan(device.map_id)
+    try:
+        return floor_plan(scan)
+    except (LookupError, TypeError, ValueError) as error:
+        # The integration documents no format, so an update may change it.
+        raise client.HomeAssistantError("The vacuum's map can't be read") from error
+
+
 # Try to type clean_room's `rooms` arg as the live Room enum so /docs gets
 # a dropdown. Needs SERVICE_HOMEASSISTANT_TOKEN to be set in the api container
 # env; falls back to list[str] if it's missing or HA is unreachable at boot.

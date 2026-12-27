@@ -43,6 +43,7 @@ entity_id = "climate.nest_learning_thermostat_4th_gen_thermostat"
 # Vacuum configuration
 [vacuum]
 entity_id = "vacuum.x40_ultra"
+map_id = "camera.x40_ultra_map"
 
 # Door configurations
 [[doors]]

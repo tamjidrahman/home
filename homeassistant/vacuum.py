@@ -28,8 +28,9 @@ class Vacuum(Commandable):
     PAUSE = 4
     RETURN_HOME = 16
 
-    def __init__(self, entity_id: str):
+    def __init__(self, entity_id: str, map_id: str | None = None):
         self._entity_id = entity_id
+        self.map_id = map_id
         self.segments = {
             "kitchen": 6,
         }

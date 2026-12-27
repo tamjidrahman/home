@@ -51,6 +51,14 @@ can be added to a phone's home screen. It keeps no copy of what the devices
 said, so it needs the house to answer. When its latest answer is no longer
 fresh, a door with a lock reads "Last read:" and drops the closed padlock.
 
+## The vacuum's map
+
+`GET /vacuum/{name}/map` gives the phone app the rooms as outlines, with the dock
+and the vacuum. `homeassistant/floorplan.py` makes them from the scan behind the
+Dreame integration's own map picture. The integration documents no format for
+that scan, so if one of its updates changes it, the map goes and the rest stays.
+`map_drawn` in `GET /home` changes when there is a new map to fetch.
+
 ## Tests
 
     poetry install && poetry run pytest

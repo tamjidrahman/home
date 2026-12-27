@@ -3,6 +3,7 @@
 Readings are the ones taken from the house on 2026-12-13.
 """
 
+import gzip
 import io
 import json
 import os
@@ -32,8 +33,23 @@ ENTITIES = [
     *(speaker["entity_id"] for speaker in CONFIG["speakers"]),
     CONFIG["thermostat"]["entity_id"],
     CONFIG["vacuum"]["entity_id"],
+    CONFIG["vacuum"]["map_id"],
     *(door[key] for door in CONFIG["doors"] for key in ("entity_id", "lock_id") if key in door),
 ]
+
+
+# Two rooms of 3 m by 3 m, side by side, on the vacuum's 5 cm grid.
+SCAN = {
+    "size": [0, 0, 25, 25, 120, 60, 50],
+    "segments": [[1, 1500, 1500, 0, "a2l0Y2hlbg=="], [2, 4500, 1500, 0, "b2ZmaWNl"]],
+    "data": {
+        "1": [n for y in range(60) for n in (0, y, 60)],
+        "2": [n for y in range(60) for n in (60, y, 60)],
+    },
+    "active_segments": [2],
+    "charger_position": [300, 0, 90],
+    "robot_position": [4500, 2400, 0],
+}
 
 
 class HomeAssistant:
@@ -44,6 +60,7 @@ class HomeAssistant:
         self.no_reading = None
         # What differs from state() for one entity; None leaves it out of the list.
         self.changed = {}
+        self.scan = SCAN
 
     def __call__(self):
         @all_requests
@@ -58,6 +75,8 @@ class HomeAssistant:
                 return response(401, "401: Unauthorized", request=request)
             if request.method == "POST":
                 return response(200, [], request=request)
+            if url.path.startswith("/api/camera_map_data_proxy/"):
+                return response(200, gzip.compress(json.dumps(self.scan).encode()), request=request)
             if url.path == "/api/states":
                 listed = [e for e in dict.fromkeys(ENTITIES) if self.changed.get(e, {}) is not None]
                 return response(200, [{"entity_id": e, **self.read(e)} for e in listed], request=request)
@@ -479,3 +498,77 @@ def test_the_vacuum_says_what_it_can_do(ha, features, can_pause, can_return):
 def test_the_vacuum_pauses_and_goes_home(ha, command, service):
     assert http.post(f"/vacuum/{command}", headers=sign_in()).status_code == 200
     assert [path for method, path, _, _ in ha.calls if method == "POST"] == [f"/api/services/vacuum/{service}"]
+
+
+# Intent: the phone fetches the map again only when there is a new one.
+@pytest.mark.parametrize("word, drawn", [("2026-12-26 22:25:42", "2026-12-26 22:25:42"), ("unavailable", None), ("unknown", None)])
+def test_the_home_says_when_the_map_was_drawn(ha, word, drawn):
+    ha.changed = {"camera.x40_ultra_map": {"state": word, "attributes": {}}}
+
+    vacuum = http.get("/home", headers=sign_in()).json()["vacuum"]["vacuum.x40_ultra"]
+
+    assert vacuum["map_drawn"] == drawn
+
+
+# Intent: the phone draws the rooms where they are, and names them clear of the dock.
+def test_the_map_gives_the_rooms_and_where_the_vacuum_is(ha):
+    reply = http.get("/vacuum/vacuum.x40_ultra/map", headers=sign_in())
+
+    assert reply.status_code == 200
+    assert reply.headers["cache-control"] == "no-store"
+    assert [(path, token) for _, path, token, _ in ha.calls] == [
+        ("/api/camera_map_data_proxy/camera.x40_ultra_map", SERVER_TOKEN)
+    ]
+    plan = reply.json()
+    assert (plan["width"], plan["height"]) == (20, 10)
+    assert plan["dock"] == [1, 10]
+    assert plan["vacuum"] == [15, 2]
+    assert plan["rooms"] == [
+        {
+            "name": "kitchen",
+            "outline": [[0, 0], [10, 0], [10, 10], [0, 10]],
+            "label": {"x": 5, "y": 4.5, "width": 10},
+            "in_job": False,
+        },
+        {
+            "name": "office",
+            "outline": [[10, 0], [20, 0], [20, 10], [10, 10]],
+            "label": {"x": 15, "y": 5, "width": 10},
+            "in_job": True,
+        },
+    ]
+
+
+# Intent: clutter in the scan does not change how a room is drawn.
+def test_the_map_leaves_out_furniture_and_scraps(ha):
+    def cut(y):
+        # A table in the middle and a chair against the left wall.
+        if 20 <= y < 40:
+            return (0, y, 20, 40, y, 20)
+        return (8, y, 52) if 5 <= y < 12 else (0, y, 60)
+
+    clean = http.get("/vacuum/vacuum.x40_ultra/map", headers=sign_in()).json()
+    ha.scan = {**SCAN, "data": {**SCAN["data"], "1": [n for y in range(60) for n in cut(y)]}}
+
+    assert http.get("/vacuum/vacuum.x40_ultra/map", headers=sign_in()).json() == clean
+
+
+# Intent: a Dreame update that changes the scan costs the map, not the page.
+@pytest.mark.parametrize("scan", [{}, {**SCAN, "data": {}}, {**SCAN, "segments": None}, {**SCAN, "size": []}, []])
+def test_a_scan_it_cannot_read_gives_no_map(ha, scan):
+    ha.scan = scan
+
+    assert http.get("/vacuum/vacuum.x40_ultra/map", headers=sign_in()).status_code == 502
+
+
+# Intent: the inside of the house is shown only to someone signed in, and only the map's own camera.
+def test_the_map_needs_a_sign_in_and_a_known_vacuum(ha):
+    assert http.get("/vacuum/vacuum.x40_ultra/map").status_code == 401
+    assert http.get("/vacuum/camera.front_door/map", headers=sign_in()).status_code == 404
+    assert ha.calls == []
+
+
+def test_a_silent_home_assistant_gives_no_map(ha):
+    ha.down = True
+
+    assert http.get("/vacuum/vacuum.x40_ultra/map", headers=sign_in()).status_code == 502
