@@ -45,8 +45,8 @@ name up on every read.
 
 ## The page
 
-`home-ui/web` is built in the `home-mobile` repo by `scripts/export-page.sh`, so change
-the page there. `home-ui/server.mjs` serves it and passes its requests to the API.
+The page is the app in `app/`, which is also the iPhone and desktop app.
+`app/server/server.mjs` serves it and passes its requests to the API.
 
 The page reads every device with one request, `GET /home`, which the API answers
 from one Home Assistant read. It asks every 2 seconds while it is on screen. It
@@ -65,4 +65,4 @@ that scan, so if one of its updates changes it, the map goes and the rest stays.
 ## Tests
 
     poetry install && poetry run pytest
-    cd home-ui && npm test
+    cd app && npm ci && npm run check

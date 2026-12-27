@@ -52,8 +52,8 @@ jobs:
           docker build \
             -t git.basha.cloud/tamjid/home-ui:$TAG \
             -t git.basha.cloud/tamjid/home-ui:latest \
-            -f home-ui/Dockerfile \
-            home-ui
+            -f app/Dockerfile \
+            app
 
       - name: Push :$TAG and :latest
         run: |

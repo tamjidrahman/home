@@ -4,7 +4,7 @@ import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { createPage } from "../server.mjs";
+import { createPage } from "./server.mjs";
 
 // A stand-in home API that records what reached it.
 const seen = [];

@@ -3,7 +3,7 @@
 
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
 
-  outputs = { self, nixpkgs }:
+  outputs = { nixpkgs, ... }:
     let
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
       libraries = with pkgs; [ webkitgtk_4_1 gtk3 libsoup_3 dbus openssl librsvg glib-networking ];
@@ -20,13 +20,13 @@
       packages.x86_64-linux.default = pkgs.rustPlatform.buildRustPackage {
         pname = "basha";
         version = (pkgs.lib.importJSON ./package.json).version;
-        src = self;
+        src = ./.;
         cargoRoot = "src-tauri";
         buildAndTestSubdir = "src-tauri";
         cargoLock.lockFile = ./src-tauri/Cargo.lock;
         # After package-lock.json changes, build once and copy the hash it reports.
         npmDeps = pkgs.fetchNpmDeps {
-          src = self;
+          src = ./.;
           hash = "sha256-O6IlcTb2tsLO2eArU9Tj0LAv/5Qp38ZvV5EVbC/clfY=";
         };
         nativeBuildInputs = with pkgs; [ cargo-tauri.hook nodejs_24 npmHooks.npmConfigHook pkg-config wrapGAppsHook3 ];

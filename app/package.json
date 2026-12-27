@@ -41,6 +41,7 @@
     "ios": "expo start --ios",
     "android": "expo start --android",
     "web": "expo start --web",
+    "check": "tsc --noEmit && node --test server/server.test.mjs",
     "desktop": "tauri dev",
     "desktop:build": "tauri build"
   },

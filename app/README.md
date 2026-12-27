@@ -7,7 +7,7 @@ is the same code built as a page.
 Signs in to Authentik in the browser
 (OAuth code flow with PKCE) and talks to home-api with the token that gives. The
 tokens are kept in the Keychain (the keyring on Linux); Home Assistant's own token never leaves the
-server. The Authentik application it needs is described in `home/README.md`.
+server. The Authentik application it needs is described in the README above this folder.
 
 ## Status (2026-12-26)
 
@@ -67,13 +67,9 @@ inside `nix develop`; `nix build` makes the installable package.
 
 ## home.basha.cloud
 
-```bash
-scripts/export-page.sh ../home   # a checkout of the `home` repo
-```
-
-That builds the page into `home/home-ui/web`; commit and push it there to deploy.
-Authentik signs people in before the page loads, and `home/home-ui/server.mjs`
-speaks to home-api for it, so the page holds no token.
+Built from this folder by `Dockerfile` on each deploy, which also runs `npm run check`.
+Authentik signs people in before the page loads, and `server/server.mjs` speaks to
+home-api for it, so the page holds no token.
 
 ## Layout
 
@@ -104,8 +100,8 @@ speaks to home-api for it, so the page holds no token.
   file holding the sign-in screen, and the page would go blank.
 - `assets/logo.svg` is the source of the icons. `src-tauri/icons/` comes from `npx tauri icon`,
   given the logo on a rounded white tile.
-- Check a change with `npx tsc --noEmit`, `npx expo-doctor`, and `cargo test` in `src-tauri`.
-- `home` deploys when `main` is pushed to GitHub. Forgejo's copy syncs every 8
+- Check a change with `npm run check`, `npx expo-doctor`, and `cargo test` in `src-tauri`.
+- This repo deploys, the API and the page, when `main` is pushed to GitHub. Forgejo's copy syncs every 8
   hours, so trigger a mirror sync there to deploy at once.
 
 ## TestFlight

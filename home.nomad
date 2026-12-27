@@ -1,4 +1,4 @@
-# home — the home stack: API (FastAPI/Python) + UI (the home-mobile app as a page).
+# home — the home stack: API (FastAPI/Python) + UI (the app in app/, as a page).
 #
 # Two task groups in one job:
 #   - api: home-api container, port 8000, talks to Home Assistant.

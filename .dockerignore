@@ -21,7 +21,7 @@ ENV/
 *.swo
 
 # Frontend (not needed for API)
-home-ui/
+app/
 
 # Dev/test files
 *.md
