@@ -43,6 +43,12 @@ Home Assistant's address is set in `home.nomad`. Keep it `https://`: an
 `http://` request is redirected and its connection closed, so the API looks the
 name up on every read.
 
+## Deploying
+
+Push `main` to Forgejo (`ssh://forgejo@git.basha.cloud:22/tamjid/home.git`). It deploys
+the API and the page, and copies `main` to GitHub with the `GH_DEPLOY_KEY` secret. Don't
+push to GitHub. The Mac app is released by hand; see `app/README.md`.
+
 ## The page
 
 The page is the app in `app/`, which is also the iPhone and desktop app.
